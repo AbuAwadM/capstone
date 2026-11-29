@@ -3,7 +3,8 @@ import Badge from "@/components/ui/Badge";
 import Toggle from "@/components/ui/Toggle";
 import type { Product } from "@/types/product";
 import { formatPrice } from "@/utils/format";
-import { ProductThumbnail, StockBar } from "./Components/ProductCells";
+import ProgressBar from "@/components/ui/ProgressBar";
+import Thumbnail from "@/components/ui/Thumbnail";
 import { CATEGORY_OPTIONS, STOCK_STATUS_STYLES } from "./constants";
 import { getStockStatus } from "./utils";
 
@@ -23,7 +24,7 @@ export function getProductColumns({
       header: "Product",
       render: (product) => (
         <div className="flex items-center gap-3">
-          <ProductThumbnail product={product} />
+          <Thumbnail src={product.imageUrl} />
           <div className="flex flex-col">
             <span className="font-medium text-gray-900">{product.name}</span>
             {product.sku && (
@@ -48,7 +49,17 @@ export function getProductColumns({
     {
       key: "stock",
       header: "Stock",
-      render: (product) => <StockBar stock={product.stock} maxStock={maxStock} />,
+      render: (product) => (
+        <ProgressBar
+          value={product.stock}
+          max={maxStock}
+          barClassName={STOCK_STATUS_STYLES[getStockStatus(product.stock)].barClassName}
+        >
+          <span className={product.stock === 0 ? "text-red-600 font-medium" : ""}>
+            {product.stock}
+          </span>
+        </ProgressBar>
+      ),
     },
     {
       key: "status",

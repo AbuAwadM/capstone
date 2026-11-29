@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import styles from "./TabularPageLayout.module.css";
-import Button from "@/components/ui/Button/Button";
+import Button from "@/components/ui/Button";
 import SearchBar from "@/components/ui/SearchBar";
 import DropDown, { type DropDownOption } from "@/components/ui/DropDown";
 

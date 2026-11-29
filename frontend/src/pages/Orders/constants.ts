@@ -1,11 +1,5 @@
-import type { DropDownOption } from "@/components/ui/DropDown";
+import type { BadgeOption } from "@/components/ui/OptionBadge";
 import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
-
-/** A dropdown option that also knows how to look as a badge in the table. */
-export interface BadgeOption extends DropDownOption {
-  /** Tailwind colour classes for the badge. Omit for the default grey. */
-  badgeClassName?: string;
-}
 
 // An empty string means "no filter" — it's the value of each control's placeholder.
 export const EMPTY_FILTERS: FilterValues = {

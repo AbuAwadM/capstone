@@ -7,6 +7,7 @@ import TabularPageLayout, {
 import dummyOrders from "@/data/dummyOrders.json";
 import type { Order } from "@/types/order";
 import Badge from "@/components/ui/Badge";
+import OptionBadge from "@/components/ui/OptionBadge";
 import { formatDate, formatPrice } from "@/utils/format";
 import {
   EMPTY_FILTERS,
@@ -14,7 +15,6 @@ import {
   PAYMENT_OPTIONS,
   STATUS_FILTER_OPTIONS,
   STATUS_OPTIONS,
-  type BadgeOption,
 } from "./constants";
 import { filterOrders, isAwaitingPayment, isOpen, isOverdue } from "./utils";
 
@@ -23,14 +23,6 @@ import { filterOrders, isAwaitingPayment, isOpen, isOverdue } from "./utils";
 const INITIAL_ORDERS = (dummyOrders as Order[]).toSorted((a, b) =>
   b.placedAt.localeCompare(a.placedAt),
 );
-
-/** Renders `value` as a badge, using the label and colour from its option list. */
-function renderBadge(options: BadgeOption[], value: string) {
-  const option = options.find((o) => o.value === value);
-  return (
-    <Badge className={option?.badgeClassName}>{option?.label ?? value}</Badge>
-  );
-}
 
 const COLUMNS: Column<Order>[] = [
   {
@@ -62,7 +54,7 @@ const COLUMNS: Column<Order>[] = [
     header: "Status",
     render: (order) => (
       <span className="flex flex-wrap items-center gap-1.5">
-        {renderBadge(STATUS_OPTIONS, order.status)}
+        <OptionBadge options={STATUS_OPTIONS} value={order.status} />
         {isOverdue(order) && (
           <Badge className={OVERDUE_BADGE_CLASS_NAME}>Overdue</Badge>
         )}
@@ -72,7 +64,7 @@ const COLUMNS: Column<Order>[] = [
   {
     key: "payment",
     header: "Payment",
-    render: (order) => renderBadge(PAYMENT_OPTIONS, order.payment),
+    render: (order) => <OptionBadge options={PAYMENT_OPTIONS} value={order.payment} />,
   },
 ];
 

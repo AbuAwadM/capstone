@@ -4,17 +4,13 @@ import TabularPageLayout, {
   type Column,
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
-import Badge from "@/components/ui/Badge";
+import Avatar from "@/components/ui/Avatar";
 import type { DropDownOption } from "@/components/ui/DropDown";
-import { PLATFORM_OPTIONS, PLATFORMS } from "@/constants/platforms";
+import PlatformBadge from "@/components/ui/PlatformBadge";
+import { PLATFORM_OPTIONS } from "@/constants/platforms";
 import dummyCustomers from "@/data/dummyCustomers.json";
 import type { Customer } from "@/types/customer";
-import {
-  formatDate,
-  formatPrice,
-  formatRelativeTime,
-  initialsAvatar,
-} from "@/utils/format";
+import { formatDate, formatPrice, formatRelativeTime } from "@/utils/format";
 
 // Placeholder data — replace with the response from the FastAPI endpoint.
 const INITIAL_CUSTOMERS = dummyCustomers as Customer[];
@@ -35,11 +31,7 @@ const COLUMNS: Column<Customer>[] = [
     header: "Customer",
     render: (customer) => (
       <div className="flex items-center gap-3">
-        <img
-          src={customer.profilePictureUrl ?? initialsAvatar(customer.name)}
-          alt=""
-          className="object-cover w-8 h-8 bg-gray-300 rounded-full shrink-0"
-        />
+        <Avatar name={customer.name} src={customer.profilePictureUrl} />
         <span className="font-medium text-gray-900 whitespace-nowrap">{customer.name}</span>
       </div>
     ),
@@ -50,9 +42,7 @@ const COLUMNS: Column<Customer>[] = [
     render: (customer) => (
       <span className="flex gap-1.5">
         {customer.channels.map((platform) => (
-          <Badge key={platform} className={PLATFORMS[platform].badgeClassName}>
-            {PLATFORMS[platform].label}
-          </Badge>
+          <PlatformBadge key={platform} platform={platform} />
         ))}
       </span>
     ),
