@@ -1,0 +1,7 @@
+[
+  { "id": "ORD-1001", "customerName": "Sara Haddad", "date": "2026-11-20", "items": 3, "total": 149.97, "status": "delivered", "payment": "paid" },
+  { "id": "ORD-1002", "customerName": "Omar Khalil", "date": "2026-11-21", "items": 1, "total": 59.99, "status": "shipped", "payment": "paid" },
+  { "id": "ORD-1003", "customerName": "Lina Nasser", "date": "2026-11-22", "items": 2, "total": 89.5, "status": "processing", "payment": "paid" },
+  { "id": "ORD-1004", "customerName": "Yousef Saleh", "date": "2026-11-24", "items": 5, "total": 312.0, "status": "pending", "payment": "unpaid" },
+  { "id": "ORD-1005", "customerName": "Rana Odeh", "date": "2026-11-25", "items": 1, "total": 24.99, "status": "cancelled", "payment": "refunded" }
+]
