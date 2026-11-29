@@ -4,8 +4,10 @@ export type ProductStatus = "active" | "low-stock" | "out-of-stock";
 export type Product = {
   id: string;
   name: string;
+  sku: string | null;
   price: number;
   stock: number;
   visibleToAi: boolean;
   category: string;
+  imageUrl: string | null;
 };

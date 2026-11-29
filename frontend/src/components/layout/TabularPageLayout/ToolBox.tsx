@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Plus } from "lucide-react";
 import styles from "./TabularPageLayout.module.css";
 import Button from "@/components/ui/Button/Button";
 import SearchBar from "@/components/ui/SearchBar";
@@ -51,7 +52,10 @@ export default function ToolBox({
         <h1>{topic}</h1>
         {onAdd && (
           <Button type="button" size="medium" onClick={onAdd}>
-            {addLabel ?? `Add ${topic.replace(/s$/i, "")}`}
+            <span className="flex items-center gap-2">
+              <Plus size={16} aria-hidden="true" />
+              {addLabel ?? `Add ${topic.replace(/s$/i, "")}`}
+            </span>
           </Button>
         )}
       </div>

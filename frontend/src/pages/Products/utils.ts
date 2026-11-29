@@ -1,3 +1,4 @@
+import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import type { Product, ProductStatus } from "@/types/product";
 
 // At or below this many units, a product counts as low stock.
@@ -10,32 +11,31 @@ export function getStockStatus(stock: number): ProductStatus {
 }
 
 // An empty string means "no filter" — it's the value of each control's placeholder.
-export interface ProductFilters {
-  query: string;
-  category: string;
-  availability: string;
-}
-
-export const EMPTY_FILTERS: ProductFilters = {
+export const EMPTY_FILTERS: FilterValues = {
   query: "",
   category: "",
   availability: "",
+  aiVisibility: "",
 };
 
 export function filterProducts(
   products: Product[],
-  { query, category, availability }: ProductFilters,
+  { query = "", category = "", availability = "", aiVisibility = "" }: FilterValues,
 ): Product[] {
   const search = query.trim().toLowerCase();
 
   return products.filter((product) => {
-    const matchesQuery = !search || product.name.toLowerCase().includes(search);
+    const matchesQuery =
+      !search ||
+      product.name.toLowerCase().includes(search) ||
+      (product.sku?.toLowerCase().includes(search) ?? false);
     const matchesCategory = !category || product.category === category;
+    // The availability options use the same values as the stock status.
     const matchesAvailability =
-      !availability ||
-      (availability === "in-stock" && product.stock > 0) ||
-      (availability === "out-of-stock" && product.stock === 0);
+      !availability || getStockStatus(product.stock) === availability;
+    const matchesAiVisibility =
+      !aiVisibility || product.visibleToAi === (aiVisibility === "visible");
 
-    return matchesQuery && matchesCategory && matchesAvailability;
+    return matchesQuery && matchesCategory && matchesAvailability && matchesAiVisibility;
   });
 }

@@ -2,34 +2,8 @@ import { useEffect, useState } from "react";
 import Panel from "@/components/ui/Panel";
 import SearchBar from "@/components/ui/SearchBar";
 import { fetchConversations, type Conversation } from "@/api/conversations";
+import { formatRelativeTime, initialsAvatar } from "@/utils/format";
 import InboxItem from "./InboxItem";
-
-// "10:30 AM" for today, "Yesterday", otherwise "Nov 5".
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfYesterday = new Date(startOfToday);
-  startOfYesterday.setDate(startOfToday.getDate() - 1);
-
-  if (date >= startOfToday) {
-    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  if (date >= startOfYesterday) {
-    return "Yesterday";
-  }
-  return date.toLocaleDateString([], { month: "short", day: "numeric" });
-}
-
-function initialsAvatar(name: string): string {
-  const initials = name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return `https://placehold.co/64?text=${encodeURIComponent(initials)}`;
-}
 
 function InboxSection() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -92,7 +66,7 @@ function InboxSection() {
                 initialsAvatar(conversation.customer.name)
               }
               sender={conversation.customer.name}
-              time={formatTime(conversation.last_message_at)}
+              time={formatRelativeTime(conversation.last_message_at)}
               platform={conversation.platform}
             />
           ))}

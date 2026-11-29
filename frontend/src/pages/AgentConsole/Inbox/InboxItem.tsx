@@ -1,11 +1,5 @@
 import type { Platform } from "@/api/conversations";
-
-const PLATFORMS: Record<Platform, { label: string; badge: string }> = {
-  instagram: { label: "Instagram", badge: "bg-pink-100 text-pink-700" },
-  facebook: { label: "Facebook", badge: "bg-blue-100 text-blue-700" },
-  whatsapp: { label: "WhatsApp", badge: "bg-green-100 text-green-700" },
-  telegram: { label: "Telegram", badge: "bg-sky-100 text-sky-700" },
-};
+import { PLATFORMS } from "@/constants/platforms";
 
 export interface InboxItemProps {
   id: number;
@@ -21,7 +15,7 @@ function InboxItem({
   time,
   platform,
 }: Omit<InboxItemProps, "id">) {
-  const { label, badge } = PLATFORMS[platform];
+  const { label, badgeClassName } = PLATFORMS[platform];
 
   return (
     <div className="flex items-center justify-between p-2 hover:bg-gray-100 rounded-lg cursor-pointer">
@@ -33,7 +27,7 @@ function InboxItem({
         <div className="flex flex-col items-start gap-1">
           <span className="text-sm font-medium text-gray-900">{sender}</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge}`}
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${badgeClassName}`}
           >
             {label}
           </span>

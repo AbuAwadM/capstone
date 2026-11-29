@@ -1,18 +1,26 @@
 import { useState } from "react";
+import TabularPageLayout, {
+  Table,
+  type FilterValues,
+} from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import dummyProducts from "@/data/dummyProducts.json";
 import type { Product } from "@/types/product";
-import ProductsHeading from "./Components/ProductsHeading";
-import ProductToolBox from "./Components/ProductToolBox";
-import ProductTable from "./Components/ProductTable";
+import { formatPrice } from "@/utils/format";
 import ProductEditSidePanel from "./Components/ProductEditSidePanel";
-import { EMPTY_FILTERS, filterProducts, type ProductFilters } from "./utils";
+import { getProductColumns } from "./columns";
+import {
+  AI_VISIBILITY_OPTIONS,
+  AVAILABILITY_OPTIONS,
+  CATEGORY_OPTIONS,
+} from "./constants";
+import { EMPTY_FILTERS, filterProducts, getStockStatus } from "./utils";
 
 // Placeholder data — replace with the response from the FastAPI endpoint.
 const INITIAL_PRODUCTS: Product[] = dummyProducts;
 
 function ProductsPage() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
-  const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   // null means the side panel is in "New Product" mode.
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
 
@@ -30,29 +38,57 @@ function ProductsPage() {
     );
   }
 
+  // Worked out from the products themselves, so they always match the table.
+  const stats = [
+    { label: "Total products", value: products.length },
+    {
+      label: "Items in inventory",
+      value: products.reduce((sum, p) => sum + p.stock, 0).toLocaleString("en-US"),
+    },
+    {
+      label: "Inventory value",
+      value: formatPrice(products.reduce((sum, p) => sum + p.price * p.stock, 0)),
+    },
+    {
+      label: "Low / out of stock",
+      value: products.filter((p) => getStockStatus(p.stock) !== "active").length,
+    },
+  ];
+
   return (
-    <div className="flex h-full gap-4 p-4">
-      {/* Main content — takes the remaining 70%; the table fills the leftover height and scrolls. */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <ProductsHeading onNewProduct={() => setSelectedProductId(null)} />
-        <ProductToolBox filters={filters} onFiltersChange={setFilters} />
-        <ProductTable
-          products={visibleProducts}
-          maxStock={maxStock}
-          emptyMessage={
-            products.length === 0 ? "No products yet." : "No products match your filters."
-          }
-          selectedProductId={selectedProductId}
-          onSelect={setSelectedProductId}
-          onToggleVisibleToAi={handleToggleVisibleToAi}
-        />
-      </div>
-      {/* Side panel — fixed at 30% of the page width, fits the page height without scrolling. */}
-      <aside className="w-[30%] shrink-0 overflow-hidden">
-        {/* Remount per product so the form starts from that product's values. */}
-        <ProductEditSidePanel key={selectedProduct?.id ?? "new"} product={selectedProduct} />
-      </aside>
-    </div>
+    <TabularPageLayout
+      topic="Products"
+      onAdd={() => setSelectedProductId(null)}
+      stats={stats}
+      filters={[
+        { key: "category", placeholder: "Filter by category", options: CATEGORY_OPTIONS },
+        {
+          key: "availability",
+          placeholder: "Filter by availability",
+          options: AVAILABILITY_OPTIONS,
+        },
+        {
+          key: "aiVisibility",
+          placeholder: "AI visibility",
+          options: AI_VISIBILITY_OPTIONS,
+        },
+      ]}
+      filterValues={filters}
+      onFiltersChange={setFilters}
+      // Remount per product so the form starts from that product's values.
+      aside={<ProductEditSidePanel key={selectedProduct?.id ?? "new"} product={selectedProduct} />}
+    >
+      <Table
+        columns={getProductColumns({ maxStock, onToggleVisibleToAi: handleToggleVisibleToAi })}
+        rows={visibleProducts}
+        getRowId={(product) => product.id}
+        emptyMessage={
+          products.length === 0 ? "No products yet." : "No products match your filters."
+        }
+        selectedRowId={selectedProductId}
+        onRowClick={(product) => setSelectedProductId(product.id)}
+      />
+    </TabularPageLayout>
   );
 }
 
