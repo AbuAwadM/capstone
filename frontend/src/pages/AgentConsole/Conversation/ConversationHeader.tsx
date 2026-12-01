@@ -1,5 +1,5 @@
-import Button from "@/components/ui/Button/Button";
-import ButtonGroup from "@/components/ui/ButtonGroup/ButtonGroup";
+import Button from "@/components/ui/Button";
+import ButtonGroup from "@/components/ui/ButtonGroup";
 type Status = "Open" | "Closed" | "Pending";
 
 interface ConversationHeaderProps {
