@@ -8,12 +8,44 @@ import Avatar from "@/components/ui/Avatar";
 import type { DropDownOption } from "@/components/ui/DropDown";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { PLATFORM_OPTIONS } from "@/constants/platforms";
+import type { Conversation } from "@/api/conversations";
+import dummyConversations from "@/data/dummyConversations.json";
 import dummyCustomers from "@/data/dummyCustomers.json";
+import dummyOrders from "@/data/dummyOrders.json";
 import type { Customer } from "@/types/customer";
+import type { Order } from "@/types/order";
 import { formatDate, formatPrice, formatRelativeTime } from "@/utils/format";
+import CustomerSidePanel from "./Components/CustomerSidePanel";
 
 // Placeholder data — replace with the response from the FastAPI endpoint.
 const INITIAL_CUSTOMERS = dummyCustomers as Customer[];
+
+/** Groups items by customer id, newest first, for the side panel. */
+function groupByCustomer<T>(
+  items: T[],
+  getCustomerId: (item: T) => number,
+  getDate: (item: T) => string,
+): Map<number, T[]> {
+  const groups = new Map<number, T[]>();
+  const newestFirst = items.toSorted((a, b) => getDate(b).localeCompare(getDate(a)));
+  for (const item of newestFirst) {
+    const id = getCustomerId(item);
+    groups.set(id, [...(groups.get(id) ?? []), item]);
+  }
+  return groups;
+}
+
+// Placeholder data — replace with per-customer requests when the panel opens.
+const ORDERS_BY_CUSTOMER = groupByCustomer(
+  dummyOrders as Order[],
+  (order) => order.customerId,
+  (order) => order.placedAt,
+);
+const CONVERSATIONS_BY_CUSTOMER = groupByCustomer(
+  dummyConversations as Conversation[],
+  (conversation) => conversation.customer.id,
+  (conversation) => conversation.last_message_at,
+);
 
 // An empty string means "no filter" — it's the value of each control's placeholder.
 const EMPTY_FILTERS: FilterValues = { query: "", channel: "", hasOrders: "" };
@@ -90,6 +122,9 @@ function CustomersPage() {
   const [weekAgo] = useState(() => Date.now() - WEEK_IN_MS);
 
   const visibleCustomers = filterCustomers(customers, filters);
+  // Kept even when filters hide the row.
+  const selectedCustomer =
+    customers.find((customer) => String(customer.id) === selectedCustomerId) ?? null;
 
   const stats = [
     { label: "Total customers", value: customers.length },
@@ -114,6 +149,19 @@ function CustomersPage() {
       ]}
       filterValues={filters}
       onFiltersChange={setFilters}
+      aside={
+        <CustomerSidePanel
+          customer={selectedCustomer}
+          orders={
+            selectedCustomer ? (ORDERS_BY_CUSTOMER.get(selectedCustomer.id) ?? []) : []
+          }
+          conversations={
+            selectedCustomer
+              ? (CONVERSATIONS_BY_CUSTOMER.get(selectedCustomer.id) ?? [])
+              : []
+          }
+        />
+      }
     >
       <Table
         columns={COLUMNS}

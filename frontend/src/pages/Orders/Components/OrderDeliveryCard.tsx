@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { ShippingAddress } from "@/types/order";
-import { formatDate } from "@/utils/format";
+import { formatDate, toTelHref } from "@/utils/format";
 import { todayIsoDate } from "../utils";
 
 interface OrderDeliveryCardProps {
@@ -29,9 +29,8 @@ function OrderDeliveryCard({
         <p className="font-medium">{address.recipientName}</p>
         <p>{address.details}</p>
         <p>{address.city}</p>
-        {/* Spaces are dropped from the link so phones dial it correctly. */}
         <a
-          href={`tel:${address.phone.replace(/\s/g, "")}`}
+          href={toTelHref(address.phone)}
           className="text-blue-600 hover:underline tabular-nums"
         >
           {address.phone}
