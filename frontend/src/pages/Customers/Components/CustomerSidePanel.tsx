@@ -1,6 +1,7 @@
 import type { Conversation } from "@/api/conversations";
 import type { Customer } from "@/types/customer";
 import type { Order } from "@/types/order";
+import { EmptySidePanel } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import Avatar from "@/components/ui/Avatar";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { formatDate, formatPrice, toTelHref } from "@/utils/format";
@@ -22,11 +23,7 @@ function CustomerSidePanel({
   conversations,
 }: CustomerSidePanelProps) {
   if (!customer) {
-    return (
-      <div className="flex h-full items-center justify-center bg-white rounded-lg shadow p-4 text-center text-sm text-gray-500">
-        Select a customer to see their orders and conversations.
-      </div>
-    );
+    return <EmptySidePanel message="Select a customer to see their orders and conversations." />;
   }
 
   const stats = [

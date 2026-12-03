@@ -10,8 +10,7 @@ import OrderReceipt from "./OrderReceipt";
 import OrderDeliveryCard from "./OrderDeliveryCard";
 
 interface OrderSidePanelProps {
-  // null = creating a new order.
-  order: Order | null;
+  order: Order;
   // The order's customer; null if they aren't loaded (the order's own name is shown instead).
   customer: Customer | null;
   onDeliveryDateChange: (orderId: string, date: string | null) => void;
@@ -31,59 +30,48 @@ function OrderSidePanel({
       <header className="shrink-0 px-4 py-3 border-b border-gray-200">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold mr-auto">
-            {order ? `#${order.id}` : "New Order"}
+            #{order.id}
           </h2>
-          {/* A new order has no status or source yet, so no badges. */}
-          {order && (
-            <>
-              <OptionBadge options={STATUS_OPTIONS} value={order.status} />
-              <OptionBadge options={SOURCE_OPTIONS} value={order.source} />
-            </>
-          )}
+          <OptionBadge options={STATUS_OPTIONS} value={order.status} />
+          <OptionBadge options={SOURCE_OPTIONS} value={order.source} />
         </div>
-        {order && (
-          <div className="mt-3">
-            <OrderProgress status={order.status} />
-          </div>
-        )}
+        <div className="mt-3">
+          <OrderProgress status={order.status} />
+        </div>
       </header>
 
-      {order && (
-        <>
-          {/* Customer */}
-          <section className="shrink-0 px-4 py-3 border-b border-gray-200">
-            <h3 className="text-sm font-semibold text-gray-700 mb-1">
-              Customer
-            </h3>
-            {/* InboxItem has its own padding; pull it out so its content lines up with the heading. */}
-            <div className="-mx-2">
-              <InboxItem
-                sender={customer?.name ?? order.customerName}
-                profilePicture={
-                  customer?.profilePictureUrl ??
-                  initialsAvatar(order.customerName)
-                }
-                // Shows the channel this order came in on, not every channel the customer uses.
-                platform={order.channel}
-                time={
-                  customer?.lastContactAt
-                    ? formatRelativeTime(customer.lastContactAt)
-                    : ""
-                }
-              />
-            </div>
-          </section>
-
-          <OrderReceipt order={order} />
-
-          <OrderDeliveryCard
-            address={order.shippingAddress}
-            expectedDelivery={order.expectedDelivery}
-            canReschedule={isOpen(order)}
-            onDeliveryDateChange={(date) => onDeliveryDateChange(order.id, date)}
+      {/* Customer */}
+      <section className="shrink-0 px-4 py-3 border-b border-gray-200">
+        <h3 className="text-sm font-semibold text-gray-700 mb-1">
+          Customer
+        </h3>
+        {/* InboxItem has its own padding; pull it out so its content lines up with the heading. */}
+        <div className="-mx-2">
+          <InboxItem
+            sender={customer?.name ?? order.customerName}
+            profilePicture={
+              customer?.profilePictureUrl ??
+              initialsAvatar(order.customerName)
+            }
+            // Shows the channel this order came in on, not every channel the customer uses.
+            platform={order.channel}
+            time={
+              customer?.lastContactAt
+                ? formatRelativeTime(customer.lastContactAt)
+                : ""
+            }
           />
-        </>
-      )}
+        </div>
+      </section>
+
+      <OrderReceipt order={order} />
+
+      <OrderDeliveryCard
+        address={order.shippingAddress}
+        expectedDelivery={order.expectedDelivery}
+        canReschedule={isOpen(order)}
+        onDeliveryDateChange={(date) => onDeliveryDateChange(order.id, date)}
+      />
     </div>
   );
 }

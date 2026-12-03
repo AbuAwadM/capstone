@@ -1,5 +1,7 @@
 import { useState } from "react";
 import TabularPageLayout, {
+  EmptySidePanel,
+  NEW_ROW_ID,
   Table,
   type Column,
   type FilterValues,
@@ -87,7 +89,7 @@ const COLUMNS: Column<Agent>[] = [
 function AgentsPage() {
   const [agents, setAgents] = useState<Agent[]>(INITIAL_AGENTS);
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
-  // null means the side panel is in "New Agent" mode.
+  // null: nothing selected. NEW_ROW_ID: the panel shows the "New Agent" form.
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const visibleAgents = filterAgents(agents, filters);
@@ -133,7 +135,7 @@ function AgentsPage() {
   return (
     <TabularPageLayout
       topic="Agents"
-      onAdd={() => setSelectedAgentId(null)}
+      onAdd={() => setSelectedAgentId(NEW_ROW_ID)}
       stats={stats}
       filters={[
         { key: "kind", placeholder: "Filter by type", options: KIND_OPTIONS },
@@ -144,13 +146,17 @@ function AgentsPage() {
       onFiltersChange={setFilters}
       // Remount per agent so the form starts from that agent's values.
       aside={
-        <AgentSidePanel
-          key={selectedAgent?.id ?? "new"}
-          agent={selectedAgent}
-          agents={agents}
-          onSave={handleSave}
-          onDelete={handleDelete}
-        />
+        selectedAgent || selectedAgentId === NEW_ROW_ID ? (
+          <AgentSidePanel
+            key={selectedAgent?.id ?? NEW_ROW_ID}
+            agent={selectedAgent}
+            agents={agents}
+            onSave={handleSave}
+            onDelete={handleDelete}
+          />
+        ) : (
+          <EmptySidePanel message="Select an agent to see their details and access, or add a new one." />
+        )
       }
     >
       <Table

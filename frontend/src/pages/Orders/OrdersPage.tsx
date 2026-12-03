@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { ORDER_PARAM } from "@/routes/paths";
 import TabularPageLayout, {
+  EmptySidePanel,
   Table,
   type Column,
   type FilterValues,
@@ -127,7 +128,6 @@ function OrdersPage() {
   return (
     <TabularPageLayout
       topic="Orders"
-      onAdd={() => setSelectedOrderId(null)}
       stats={stats}
       filters={[
         {
@@ -150,16 +150,16 @@ function OrdersPage() {
       onFiltersChange={setFilters}
       // Remount per order so the form starts from that order's values.
       aside={
-        <OrderSidePanel
-          key={selectedOrder?.id ?? "new"}
-          order={selectedOrder}
-          customer={
-            selectedOrder
-              ? (CUSTOMERS_BY_ID.get(selectedOrder.customerId) ?? null)
-              : null
-          }
-          onDeliveryDateChange={handleDeliveryDateChange}
-        />
+        selectedOrder ? (
+          <OrderSidePanel
+            key={selectedOrder.id}
+            order={selectedOrder}
+            customer={CUSTOMERS_BY_ID.get(selectedOrder.customerId) ?? null}
+            onDeliveryDateChange={handleDeliveryDateChange}
+          />
+        ) : (
+          <EmptySidePanel message="Select an order to see its items and delivery." />
+        )
       }
     >
       <Table
