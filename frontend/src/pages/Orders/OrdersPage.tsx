@@ -5,6 +5,8 @@ import TabularPageLayout, {
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import dummyOrders from "@/data/dummyOrders.json";
+import dummyCustomers from "@/data/dummyCustomers.json";
+import type { Customer } from "@/types/customer";
 import type { Order } from "@/types/order";
 import Badge from "@/components/ui/Badge";
 import OptionBadge from "@/components/ui/OptionBadge";
@@ -13,15 +15,22 @@ import {
   EMPTY_FILTERS,
   OVERDUE_BADGE_CLASS_NAME,
   PAYMENT_OPTIONS,
+  SOURCE_OPTIONS,
   STATUS_FILTER_OPTIONS,
   STATUS_OPTIONS,
 } from "./constants";
+import OrderSidePanel from "./Components/OrderSidePanel";
 import { filterOrders, isAwaitingPayment, isOpen, isOverdue } from "./utils";
 
 // Placeholder data — replace with the response from the FastAPI endpoint.
 // Newest first, the order the admin works through them.
 const INITIAL_ORDERS = (dummyOrders as Order[]).toSorted((a, b) =>
   b.placedAt.localeCompare(a.placedAt),
+);
+
+// Placeholder data — replace with the customers endpoint. Keyed by id for the side panel lookup.
+const CUSTOMERS_BY_ID = new Map(
+  (dummyCustomers as Customer[]).map((customer) => [customer.id, customer]),
 );
 
 const COLUMNS: Column<Order>[] = [
@@ -64,16 +73,37 @@ const COLUMNS: Column<Order>[] = [
   {
     key: "payment",
     header: "Payment",
-    render: (order) => <OptionBadge options={PAYMENT_OPTIONS} value={order.payment} />,
+    render: (order) => (
+      <OptionBadge options={PAYMENT_OPTIONS} value={order.payment} />
+    ),
+  },
+  {
+    key: "source",
+    header: "Source",
+    render: (order) => (
+      <OptionBadge options={SOURCE_OPTIONS} value={order.source} />
+    ),
   },
 ];
 
 function OrdersPage() {
-  const [orders] = useState<Order[]>(INITIAL_ORDERS);
+  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const visibleOrders = filterOrders(orders, filters);
+  // Kept even when filters hide the row, so unsaved edits in the panel aren't lost.
+  const selectedOrder =
+    orders.find((order) => order.id === selectedOrderId) ?? null;
+
+  // TODO: send to the FastAPI endpoint; for now it only updates the page.
+  function handleDeliveryDateChange(orderId: string, date: string | null) {
+    setOrders((current) =>
+      current.map((order) =>
+        order.id === orderId ? { ...order, expectedDelivery: date } : order,
+      ),
+    );
+  }
 
   // Numbers the admin acts on, not totals of finished orders.
   const stats = [
@@ -82,16 +112,17 @@ function OrdersPage() {
       label: "Pending",
       value: orders.filter((o) => o.status === "pending").length,
     },
-    { label: "Awaiting payment", value: orders.filter(isAwaitingPayment).length },
+    {
+      label: "Awaiting payment",
+      value: orders.filter(isAwaitingPayment).length,
+    },
     { label: "Overdue", value: orders.filter(isOverdue).length },
   ];
 
   return (
     <TabularPageLayout
       topic="Orders"
-      onAdd={() => {
-        // TODO: open the new-order form.
-      }}
+      onAdd={() => setSelectedOrderId(null)}
       stats={stats}
       filters={[
         {
@@ -104,9 +135,27 @@ function OrdersPage() {
           placeholder: "Filter by payment",
           options: PAYMENT_OPTIONS,
         },
+        {
+          key: "source",
+          placeholder: "Filter by source",
+          options: SOURCE_OPTIONS,
+        },
       ]}
       filterValues={filters}
       onFiltersChange={setFilters}
+      // Remount per order so the form starts from that order's values.
+      aside={
+        <OrderSidePanel
+          key={selectedOrder?.id ?? "new"}
+          order={selectedOrder}
+          customer={
+            selectedOrder
+              ? (CUSTOMERS_BY_ID.get(selectedOrder.customerId) ?? null)
+              : null
+          }
+          onDeliveryDateChange={handleDeliveryDateChange}
+        />
+      }
     >
       <Table
         columns={COLUMNS}

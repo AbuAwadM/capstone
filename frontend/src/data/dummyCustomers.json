@@ -1,7 +1,7 @@
 [
-  { "id": 1, "name": "Sara Haddad", "profilePictureUrl": null, "channels": ["whatsapp", "instagram"], "ordersCount": 2, "openOrdersCount": 0, "totalSpent": 149.97, "lastContactAt": "2026-11-30T09:20:00Z", "createdAt": "2026-09-14T11:00:00Z" },
+  { "id": 1, "name": "Sara Haddad", "profilePictureUrl": null, "channels": ["whatsapp", "instagram"], "ordersCount": 2, "openOrdersCount": 0, "totalSpent": 92.97, "lastContactAt": "2026-11-30T09:20:00Z", "createdAt": "2026-09-14T11:00:00Z" },
   { "id": 2, "name": "Omar Khalil", "profilePictureUrl": null, "channels": ["facebook"], "ordersCount": 2, "openOrdersCount": 2, "totalSpent": 0, "lastContactAt": "2026-11-29T16:05:00Z", "createdAt": "2026-10-02T08:30:00Z" },
-  { "id": 3, "name": "Lina Nasser", "profilePictureUrl": null, "channels": ["telegram"], "ordersCount": 2, "openOrdersCount": 1, "totalSpent": 124.0, "lastContactAt": "2026-11-30T08:10:00Z", "createdAt": "2026-10-20T15:45:00Z" },
+  { "id": 3, "name": "Lina Nasser", "profilePictureUrl": null, "channels": ["telegram"], "ordersCount": 2, "openOrdersCount": 1, "totalSpent": 85.5, "lastContactAt": "2026-11-30T08:10:00Z", "createdAt": "2026-10-20T15:45:00Z" },
   { "id": 4, "name": "Yousef Saleh", "profilePictureUrl": null, "channels": ["whatsapp"], "ordersCount": 2, "openOrdersCount": 1, "totalSpent": 0, "lastContactAt": "2026-11-27T12:40:00Z", "createdAt": "2026-11-03T10:15:00Z" },
   { "id": 5, "name": "Rana Odeh", "profilePictureUrl": null, "channels": ["instagram"], "ordersCount": 1, "openOrdersCount": 0, "totalSpent": 0, "lastContactAt": "2026-11-25T10:00:00Z", "createdAt": "2026-11-10T13:20:00Z" },
   { "id": 6, "name": "John Doe", "profilePictureUrl": null, "channels": ["whatsapp"], "ordersCount": 1, "openOrdersCount": 1, "totalSpent": 0, "lastContactAt": "2026-11-30T10:15:00Z", "createdAt": "2026-11-26T18:00:00Z" },
