@@ -1,4 +1,4 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import type { DropDownOption } from "@/components/ui/DropDown";
 
 // One label and badge colour per messaging platform, used by the inbox and the Customers page.
@@ -12,3 +12,5 @@ export const PLATFORMS: Record<Platform, { label: string; badgeClassName: string
 export const PLATFORM_OPTIONS: DropDownOption[] = Object.entries(PLATFORMS).map(
   ([value, { label }]) => ({ value, label }),
 );
+
+export const ALL_PLATFORMS = Object.keys(PLATFORMS) as Platform[];

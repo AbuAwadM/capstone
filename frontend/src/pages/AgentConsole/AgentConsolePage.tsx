@@ -1,20 +1,15 @@
 import { useState } from "react";
-import type {
-  Conversation,
-  ConversationUpdate,
-  Message,
-} from "@/api/conversations";
-import dummyConversations from "@/data/dummyConversations.json";
-import dummyMessages from "@/data/dummyMessages.json";
+import type { ConversationUpdate } from "@/types/conversation";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { CONVERSATION_PARAM } from "@/routes/paths";
 import InboxSection from "./Inbox/InboxSection";
 import InfoSection from "./Info/InfoSection";
 import ConversationSection from "./Conversation/ConversationSection";
+import { MOCK_CONVERSATIONS, MOCK_MESSAGES } from "@/data/mocks";
 
 // Placeholder data — replace with the FastAPI endpoints (list, detail, update, send).
-const INITIAL_CONVERSATIONS = dummyConversations as Conversation[];
-const INITIAL_MESSAGES = dummyMessages as Message[];
+const INITIAL_CONVERSATIONS = MOCK_CONVERSATIONS;
+const INITIAL_MESSAGES = MOCK_MESSAGES;
 
 function AgentConsolePage() {
   const [conversations, setConversations] = useState(INITIAL_CONVERSATIONS);
@@ -67,25 +62,42 @@ function AgentConsolePage() {
     );
   }
 
+  // Master/detail: below lg the inbox and the chat take turns (Back clears the selection);
+  // from lg they sit side by side, and from xl the customer info joins them.
+  // CSS hides the inactive pane instead of unmounting it, so the inbox keeps its search and scroll.
+  const hasSelection = selectedParam !== null;
+
   return (
-    <div className="grid h-full grid-cols-4 grid-rows-1 gap-4 p-4">
-      <InboxSection
-        conversations={inboxConversations}
-        selectedId={selectedConversation?.id ?? null}
-        onSelect={(id) => setSelectedParam(String(id))}
-      />
-      <ConversationSection
-        conversation={selectedConversation}
-        messages={selectedMessages}
-        onUpdate={(changes) =>
-          selectedConversation &&
-          updateConversation(selectedConversation.id, changes)
-        }
-        onSend={(text) =>
-          selectedConversation && sendMessage(selectedConversation.id, text)
-        }
-      />
-      <InfoSection />
+    <div className="grid h-full grid-cols-1 grid-rows-1 gap-4 p-4 lg:grid-cols-[minmax(260px,1fr)_2fr] xl:grid-cols-[minmax(260px,1fr)_2fr_minmax(280px,1fr)]">
+      <h1 className="sr-only">Agent Console</h1>
+      <div className={`min-h-0 min-w-0 lg:block ${hasSelection ? "hidden" : "block"}`}>
+        <InboxSection
+          conversations={inboxConversations}
+          selectedId={selectedConversation?.id ?? null}
+          onSelect={(id) => setSelectedParam(String(id))}
+        />
+      </div>
+      <div className={`min-h-0 min-w-0 lg:block ${hasSelection ? "block" : "hidden"}`}>
+        <ConversationSection
+          conversation={selectedConversation}
+          isMissing={hasSelection && !selectedConversation}
+          messages={selectedMessages}
+          onUpdate={(changes) =>
+            selectedConversation &&
+            updateConversation(selectedConversation.id, changes)
+          }
+          onSend={(text) =>
+            selectedConversation && sendMessage(selectedConversation.id, text)
+          }
+          onBack={() => setSelectedParam(null)}
+        />
+      </div>
+      <div className="hidden min-h-0 min-w-0 xl:block">
+        <InfoSection
+          conversation={selectedConversation}
+          conversations={inboxConversations}
+        />
+      </div>
     </div>
   );
 }

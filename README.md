@@ -11,15 +11,17 @@ OmniShop is a dashboard for a small online shop. Its main page is the **Agent Co
 ## Project status
 
 **Done**
-- Login page, with a temporary check against `frontend/src/data/users.json`. There is no real auth yet.
-- `MainLayout` with a collapsible sidebar, icons and active-link highlighting. The layout itself doesn't scroll; only the panels inside it do.
-- Routing in `frontend/src/routes/` (`AppRouter`, `paths`, `ProtectedRoute`). Unknown URLs go to `/login`.
-- Dashboard with insight cards built from `dummyInsightsData.json`.
-- Agent Console with three columns (Inbox 25% | Conversation 50% | Info 25%). The Inbox has a search bar and **loads conversations from the backend** through `frontend/src/api/conversations.ts`.
+- Login page with a session and protected routes. Credentials are still a temporary check against `frontend/src/data/users.json` (only the username is checked); there is no real auth yet.
+- `MainLayout` with a sidebar that becomes a drawer below 1024px. The layout itself doesn't scroll; only the panels inside it do. Every page works at mobile, tablet and desktop widths.
+- Routing in `frontend/src/routes/` (`AppRouter`, `paths`, `ProtectedRoute`). Pages load on demand, unknown URLs show a 404 page, and selections are kept in the URL (e.g. `/orders?order=ORD-1001`).
+- Dashboard with stat cards built from `dummyDashboardStats.json`.
+- Agent Console: inbox (search + status filter), conversation (close/reopen, AI mode, replies) and the customer's profile; one pane at a time on narrow screens. It still reads dummy JSON: `fetchConversations` in `frontend/src/api/conversations.ts` exists but no page calls it yet.
 - Backend: `GET /api/conversations` and `GET /health`, with `Customer`, `CustomerIdentity` and `Conversation` models. Tables are created on startup and `db/seed.py` adds sample data.
 - CI/CD with GitHub Actions: Vercel + Render + Neon, deployed automatically on merge to `main`.
 
-**Still dummy data or empty:** the chat body and messages, the Info panel, Products, Orders, Customers, Settings, the AI agent, the social media channel integrations and webhooks, and backend tests (the test files exist but are empty).
+**Still dummy data or empty:** every frontend page reads mock data through `frontend/src/data/mocks.ts` (changes live only in the page until it reloads); the AI agent, the social media channel integrations and webhooks, and backend tests (the test files exist but are empty). There are no frontend tests yet.
+
+The frontend audit (ratings, what changed, remaining issues) is in [frontend/README.md](frontend/README.md#frontend-audit-december-2026).
 
 **Next:** Alembic migrations (see [Database](#database)), messages API, real auth, then the channel integrations.
 
@@ -30,11 +32,11 @@ capstone/
 ├── frontend/            React app (Vite)
 │   └── src/
 │       ├── api/         fetch calls to the backend
-│       ├── components/  layout/ (MainLayout, Sidebar, Navbar) and ui/ (Button, SearchBar, ...)
+│       ├── components/  layout/ (MainLayout, Sidebar, TabularPageLayout), ui/ (Button, Drawer, SidePanel, ...), customer/
 │       ├── pages/       one folder per page (AgentConsole/, Dashboard/, Login/, ...)
 │       ├── routes/      AppRouter, paths, ProtectedRoute
-│       ├── data/        dummy JSON still used by pages not yet on the backend
-│       ├── context/ hooks/ types/ utils/ constants/ styles/
+│       ├── data/        dummy JSON; mocks.ts is the only file that imports it
+│       ├── context/ hooks/ types/ utils/ constants/
 │   └── vercel.json      sends /api/* to Render, falls back to index.html for BrowserRouter
 ├── backend/             FastAPI app (uv project)
 │   ├── main.py          app, CORS, lifespan (creates tables), /health

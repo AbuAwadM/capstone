@@ -3,6 +3,7 @@ import Badge from "@/components/ui/Badge";
 import Toggle from "@/components/ui/Toggle";
 import type { Product } from "@/types/product";
 import { formatPrice } from "@/utils/format";
+import { getOptionLabel } from "@/utils/options";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Thumbnail from "@/components/ui/Thumbnail";
 import { CATEGORY_OPTIONS, STOCK_STATUS_STYLES } from "./constants";
@@ -24,7 +25,10 @@ export function getProductColumns({
       header: "Product",
       render: (product) => (
         <div className="flex items-center gap-3">
-          <Thumbnail src={product.imageUrl} />
+          {/* Dropped on phones so the key columns fit without scrolling sideways. */}
+          <div className="hidden sm:block shrink-0">
+            <Thumbnail src={product.imageUrl} />
+          </div>
           <div className="flex flex-col">
             <span className="font-medium text-gray-900">{product.name}</span>
             {product.sku && (
@@ -37,29 +41,31 @@ export function getProductColumns({
     {
       key: "category",
       header: "Category",
-      render: (product) =>
-        CATEGORY_OPTIONS.find((option) => option.value === product.category)?.label ??
-        product.category,
+      render: (product) => getOptionLabel(CATEGORY_OPTIONS, product.category),
+      // Shown in the side panel, which takes a third of the width from xl; hideBelow stops at xl.
+      hideBelow: "2xl",
     },
     {
       key: "price",
       header: "Price",
       render: (product) => formatPrice(product.price),
+      className: "whitespace-nowrap tabular-nums",
     },
     {
       key: "stock",
       header: "Stock",
       render: (product) => (
         <ProgressBar
-          value={product.stock}
+          value={Math.max(0, product.stock)}
           max={maxStock}
           barClassName={STOCK_STATUS_STYLES[getStockStatus(product.stock)].barClassName}
         >
-          <span className={product.stock === 0 ? "text-red-600 font-medium" : ""}>
+          <span className={product.stock <= 0 ? "text-red-600 font-medium" : ""}>
             {product.stock}
           </span>
         </ProgressBar>
       ),
+      hideBelow: "md",
     },
     {
       key: "status",
@@ -68,24 +74,20 @@ export function getProductColumns({
         const status = STOCK_STATUS_STYLES[getStockStatus(product.stock)];
         return <Badge className={status.badgeClassName}>{status.label}</Badge>;
       },
+      className: "whitespace-nowrap",
     },
     {
       key: "visibleToAi",
       header: "Visible to AI",
       render: (product) => (
-        // Stop clicks/keys here so flipping the switch doesn't also select the row.
-        <span
-          className="inline-flex"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <Toggle
-            checked={product.visibleToAi}
-            label={`Show ${product.name} to AI`}
-            onChange={(visible) => onToggleVisibleToAi(product.id, visible)}
-          />
-        </span>
+        // Table leaves clicks and keys on the switch to the switch, so this doesn't select the row.
+        <Toggle
+          checked={product.visibleToAi}
+          label={`Show ${product.name} to AI`}
+          onChange={(visible) => onToggleVisibleToAi(product.id, visible)}
+        />
       ),
+      hideBelow: "sm",
     },
   ];
 }

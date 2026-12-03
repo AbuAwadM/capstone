@@ -1,33 +1,41 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import Badge from "@/components/ui/Badge";
 import FormField, { inputClassName } from "@/components/ui/FormField";
 import Toggle from "@/components/ui/Toggle";
-import { PLATFORMS } from "@/constants/platforms";
-import type { ChannelSettings } from "@/types/settings";
+import { ALL_PLATFORMS, PLATFORMS } from "@/constants/platforms";
+import type { ChannelSettings, ChannelsSettings } from "@/types/settings";
 import { CHANNEL_SETUP } from "../constants";
+import type { SectionProps } from "../types";
 import { getChannelStatus, webhookUrl, type ChannelStatus } from "../utils";
 import CopyField from "./CopyField";
 import SecretField from "./SecretField";
 import SettingsGroup from "./SettingsGroup";
-import type { SectionProps } from "./types";
 
-const STATUS_BADGES: Record<ChannelStatus, { label: string; className?: string }> = {
-  connected: { label: "Connected", className: "bg-green-100 text-green-800" },
+const STATUS_BADGES: Record<ChannelStatus | "unsaved", { label: string; className?: string }> = {
+  configured: { label: "Configured", className: "bg-green-100 text-green-800" },
   incomplete: { label: "Needs setup", className: "bg-amber-100 text-amber-800" },
   off: { label: "Off" },
+  unsaved: { label: "Not saved", className: "bg-amber-100 text-amber-800" },
 };
 
-function ChannelsSection({ value, onChange }: SectionProps<"channels">) {
+interface ChannelsSectionProps extends SectionProps<"channels"> {
+  /** What's saved, so the badge reflects saved settings rather than what's typed. */
+  saved: ChannelsSettings;
+}
+
+function ChannelsSection({ value, onChange, saved }: ChannelsSectionProps) {
   function updateChannel(platform: Platform, next: ChannelSettings) {
     onChange({ ...value, [platform]: next });
   }
 
   return (
     <>
-      {(Object.keys(PLATFORMS) as Platform[]).map((platform) => {
+      {ALL_PLATFORMS.map((platform) => {
         const channel = value[platform];
         const setup = CHANNEL_SETUP[platform];
-        const status = STATUS_BADGES[getChannelStatus(platform, channel)];
+        const isChannelDirty = JSON.stringify(channel) !== JSON.stringify(saved[platform]);
+        const status =
+          STATUS_BADGES[isChannelDirty ? "unsaved" : getChannelStatus(platform, saved[platform])];
         const label = PLATFORMS[platform].label;
 
         return (
@@ -36,7 +44,7 @@ function ChannelsSection({ value, onChange }: SectionProps<"channels">) {
             title={label}
             description={setup.description}
             action={
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <Badge className={status.className}>{status.label}</Badge>
                 <Toggle
                   checked={channel.enabled}
@@ -89,17 +97,19 @@ function ChannelsSection({ value, onChange }: SectionProps<"channels">) {
                       token so {label} messages reach the inbox.
                     </p>
                     <CopyField label="Callback URL" value={webhookUrl(platform)} />
+                    {/* TODO: the server creates the verify token; it comes back with GET /api/settings. */}
                     {channel.verifyToken ? (
                       <CopyField label="Verify token" value={channel.verifyToken} />
                     ) : (
                       <p className="text-xs text-gray-500">
-                        The verify token appears here after you save.
+                        No verify token yet. OmniShop's server creates one for this channel, and
+                        it shows here once it has.
                       </p>
                     )}
                   </div>
                 ) : (
                   <p className="text-xs text-gray-500">
-                    Omnishop registers its webhook with {label} when you save the bot token.
+                    OmniShop registers its webhook with {label} when you save the bot token.
                   </p>
                 )}
               </>

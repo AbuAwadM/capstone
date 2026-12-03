@@ -8,6 +8,7 @@ interface NumberInputProps {
   placeholder?: string;
   ariaLabel?: string;
   ariaDescribedBy?: string;
+  invalid?: boolean;
   className?: string;
   onChange: (value: number) => void;
 }
@@ -21,6 +22,7 @@ function NumberInput({
   placeholder,
   ariaLabel,
   ariaDescribedBy,
+  invalid,
   className = "",
   onChange,
 }: NumberInputProps) {
@@ -35,6 +37,7 @@ function NumberInput({
       placeholder={placeholder}
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
+      aria-invalid={invalid || undefined}
       onChange={(event) => onChange(event.target.valueAsNumber)}
       className={`${inputClassName} ${className}`}
     />

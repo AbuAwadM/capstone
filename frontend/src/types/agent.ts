@@ -1,4 +1,4 @@
-import type { AIMode, Platform } from "@/api/conversations";
+import type { AIMode, Platform } from "@/types/conversation";
 
 // "human" and "ai" match OrderSource, so orders and agents use the same words for who did the work.
 export type AgentKind = "human" | "ai";

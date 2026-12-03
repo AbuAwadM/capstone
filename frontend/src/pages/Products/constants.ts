@@ -1,11 +1,17 @@
 import type { DropDownOption } from "@/components/ui/DropDown";
 import type { ProductStatus } from "@/types/product";
+import type { InventorySettings } from "@/types/settings";
+import { MOCK_SETTINGS } from "@/data/mocks";
 
-export const CATEGORY_OPTIONS: DropDownOption[] = [
-  { value: "electronics", label: "Electronics" },
-  { value: "clothing", label: "Clothing" },
-  { value: "home", label: "Home" },
-];
+// Categories and the low-stock line are set on the Settings page, so they're read from
+// the same data instead of being repeated here.
+// TODO: load from the settings API.
+const INVENTORY_SETTINGS: InventorySettings = MOCK_SETTINGS.inventory;
+
+export const CATEGORY_OPTIONS: DropDownOption[] = INVENTORY_SETTINGS.categories;
+
+// At or below this many units, a product counts as low stock.
+export const LOW_STOCK_THRESHOLD = INVENTORY_SETTINGS.lowStockThreshold;
 
 // Badge and stock-bar colours share one entry per status so they always match.
 export const STOCK_STATUS_STYLES: Record<
@@ -30,7 +36,7 @@ export const STOCK_STATUS_STYLES: Record<
 };
 
 // Values match ProductStatus, so the filter can compare against getStockStatus.
-export const AVAILABILITY_OPTIONS: DropDownOption[] = [
+export const AVAILABILITY_OPTIONS: DropDownOption<ProductStatus>[] = [
   { value: "active", label: "In Stock" },
   { value: "low-stock", label: "Low Stock" },
   { value: "out-of-stock", label: "Out of Stock" },

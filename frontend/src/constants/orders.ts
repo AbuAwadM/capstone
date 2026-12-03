@@ -1,16 +1,7 @@
-import type { OrderStatus } from "@/types/order";
+import type { OrderSource, OrderStatus } from "@/types/order";
 import type { BadgeOption } from "@/components/ui/OptionBadge";
-import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 
-// An empty string means "no filter" — it's the value of each control's placeholder.
-export const EMPTY_FILTERS: FilterValues = {
-  query: "",
-  status: "",
-  payment: "",
-  source: "",
-};
-
-// Edit labels and colours here — the filters and the table both read from these lists.
+// Order labels and badge colours, shared by the Orders, Customers and Agents pages.
 export const STATUS_OPTIONS: BadgeOption[] = [
   { value: "pending", label: "Pending" },
   {
@@ -60,7 +51,7 @@ export const PAYMENT_OPTIONS: BadgeOption[] = [
   },
 ];
 
-export const SOURCE_OPTIONS: BadgeOption[] = [
+export const SOURCE_OPTIONS: BadgeOption<OrderSource>[] = [
   { value: "ai", label: "AI agent", badgeClassName: "bg-purple-100 text-purple-800" },
   { value: "human", label: "Human agent", badgeClassName: "bg-sky-100 text-sky-800" },
 ];

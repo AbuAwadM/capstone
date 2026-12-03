@@ -1,1 +1,1 @@
-export { default } from './Sidebar'
+export { default, Brand } from "./Sidebar";

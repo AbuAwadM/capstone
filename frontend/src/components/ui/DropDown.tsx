@@ -1,33 +1,48 @@
 import { ChevronDown } from "lucide-react";
 
-export interface DropDownOption {
-  value: string;
+export interface DropDownOption<V extends string = string> {
+  value: V;
   label: string;
 }
 
-interface DropDownProps {
-  value: string;
-  options: DropDownOption[];
+interface DropDownProps<V extends string> {
+  /** "" shows the placeholder. */
+  value: V | "";
+  options: DropDownOption<V>[];
   placeholder?: string;
+  /** Pass the id from FormField so its visible label names the select; otherwise the placeholder does. */
+  id?: string;
+  "aria-describedby"?: string;
+  disabled?: boolean;
+  invalid?: boolean;
   className?: string;
-  onChange: (value: string) => void;
+  onChange: (value: V) => void;
 }
 
-function DropDown({
+function DropDown<V extends string = string>({
   value,
   options,
   placeholder = "Select",
+  id,
+  "aria-describedby": describedBy,
+  disabled = false,
+  invalid,
   className = "",
   onChange,
-}: DropDownProps) {
+}: DropDownProps<V>) {
   return (
     <div className={`relative ${className}`}>
       <select
+        id={id}
         value={value}
-        aria-label={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-        className={`w-full py-2 pl-3 pr-10 text-sm bg-white border border-gray-200 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600 ${
-          value === "" ? "text-gray-400" : "text-gray-900"
+        disabled={disabled}
+        aria-label={id ? undefined : placeholder}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        // Every non-placeholder option is one of `options`, so the value is a V (or "" to clear).
+        onChange={(event) => onChange(event.target.value as V)}
+        className={`w-full py-2 pl-3 pr-9 text-sm bg-white border border-gray-200 rounded-lg appearance-none cursor-pointer truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+          value === "" ? "text-gray-500" : "text-gray-900"
         }`}
       >
         <option value="">{placeholder}</option>
@@ -41,7 +56,7 @@ function DropDown({
         size={18}
         strokeWidth={1.5}
         aria-hidden="true"
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+        className="absolute text-gray-400 -translate-y-1/2 pointer-events-none right-3 top-1/2"
       />
     </div>
   );

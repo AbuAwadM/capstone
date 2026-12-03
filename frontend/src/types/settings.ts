@@ -1,4 +1,4 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 
 // The server never sends a saved secret back, only whether one is set.
 // `value` holds a new secret the admin typed in; it's sent once on save, then cleared.

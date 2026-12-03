@@ -12,7 +12,7 @@ export type PaymentStatus = "paid" | "unpaid" | "refunded";
 // Who placed the order: the AI agent chatting on a channel, or a human agent.
 export type OrderSource = "ai" | "human";
 
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 
 // Name, image and price are copied when the order is placed, so later product edits don't change past receipts.
 export interface OrderLineItem {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 interface SettingsGroupProps {
   title: string;
@@ -9,12 +9,16 @@ interface SettingsGroupProps {
 }
 
 // One block of related settings. Groups are split by the same divider the side panels use.
+// Named by its title, so repeated controls (e.g. each channel's "App secret") have context.
 function SettingsGroup({ title, description, action, children }: SettingsGroupProps) {
+  const titleId = useId();
   return (
-    <section className="py-4 border-b border-gray-200 last:border-b-0">
+    <section aria-labelledby={titleId} className="py-4 border-b border-gray-200 last:border-b-0">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
+          <h3 id={titleId} className="text-sm font-semibold text-gray-700">
+            {title}
+          </h3>
           {description && <p className="mt-0.5 text-xs text-gray-500">{description}</p>}
         </div>
         {action}

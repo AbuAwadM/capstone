@@ -1,4 +1,4 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import Badge from "@/components/ui/Badge";
 import { PLATFORMS } from "@/constants/platforms";
 

@@ -1,9 +1,10 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import Avatar from "@/components/ui/Avatar";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 
-interface InboxItemProps {
-  profilePicture: string;
+interface ContactRowProps {
+  /** Falls back to the name's initials when missing. */
+  profilePicture?: string | null;
   sender: string;
   time: string;
   platform: Platform;
@@ -14,7 +15,8 @@ interface InboxItemProps {
   onClick?: () => void;
 }
 
-function InboxItem({
+/** Avatar, name, channel badge and a time; clickable in the inbox, display-only elsewhere. */
+function ContactRow({
   profilePicture,
   sender,
   time,
@@ -22,13 +24,13 @@ function InboxItem({
   title,
   isSelected = false,
   onClick,
-}: InboxItemProps) {
+}: ContactRowProps) {
   const content = (
     <>
       <div className="flex min-w-0 items-center gap-2">
         <Avatar name={sender} src={profilePicture} />
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <span className="text-sm font-medium text-gray-900">{sender}</span>
+          <span className="w-full text-sm font-medium text-gray-900 truncate">{sender}</span>
           {title && (
             <span className="w-full truncate text-xs text-gray-500">
               {title}
@@ -60,4 +62,4 @@ function InboxItem({
   );
 }
 
-export default InboxItem;
+export default ContactRow;

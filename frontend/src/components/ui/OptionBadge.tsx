@@ -2,7 +2,7 @@ import Badge from "@/components/ui/Badge";
 import type { DropDownOption } from "@/components/ui/DropDown";
 
 /** A dropdown option that also knows how to look as a badge. */
-export interface BadgeOption extends DropDownOption {
+export interface BadgeOption<V extends string = string> extends DropDownOption<V> {
   /** Tailwind colour classes for the badge. Omit for the default grey. */
   badgeClassName?: string;
 }
