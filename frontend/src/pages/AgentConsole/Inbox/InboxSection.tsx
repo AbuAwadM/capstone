@@ -1,80 +1,68 @@
-import { useEffect, useState } from "react";
-import Panel from "@/components/ui/Panel";
+import { useState } from "react";
+import type { Conversation } from "@/api/conversations";
 import SearchBar from "@/components/ui/SearchBar";
-import { fetchConversations, type Conversation } from "@/api/conversations";
 import { formatRelativeTime, initialsAvatar } from "@/utils/format";
 import InboxItem from "./InboxItem";
 
-function InboxSection() {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+interface InboxSectionProps {
+  conversations: Conversation[]; // newest activity first
+  selectedId: number | null;
+  onSelect: (conversationId: number) => void;
+}
+
+function InboxSection({
+  conversations,
+  selectedId,
+  onSelect,
+}: InboxSectionProps) {
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    // Abort the request if the page is left before it finishes.
-    const controller = new AbortController();
-
-    fetchConversations(controller.signal)
-      .then(setConversations)
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Failed to load conversations");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  const filteredConversations = conversations.filter(({ customer }) =>
-    customer.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const search = query.trim().toLowerCase();
+  const filteredConversations = conversations.filter(
+    ({ customer, title }) =>
+      customer.name.toLowerCase().includes(search) ||
+      title.toLowerCase().includes(search),
   );
 
   return (
-    <Panel>
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-gray-900">Channels</h2>
-        <span className="text-sm text-gray-500">
-          {conversations.length} conversations
-        </span>
-      </div>
-
-      <div className="mt-4">
+    <div className="flex flex-col min-h-0 bg-white rounded-lg shadow overflow-hidden">
+      <header className="shrink-0 px-4 py-3 border-b border-gray-200">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-gray-900">Inbox</h2>
+          <span className="text-xs text-gray-500">
+            {conversations.length} conversations
+          </span>
+        </div>
         <SearchBar
+          className="mt-3"
           value={query}
           placeholder="Search conversations..."
           onChange={(event) => setQuery(event.target.value)}
         />
-      </div>
+      </header>
 
-      <hr className="mt-4 border-gray-300" />
-
-      <div className="mt-4 space-y-2">
-        {isLoading && (
-          <p className="p-2 text-sm text-gray-500">Loading conversations...</p>
-        )}
-        {error && <p className="p-2 text-sm text-red-600">{error}</p>}
-        {!isLoading &&
-          !error &&
-          filteredConversations.map((conversation) => (
+      <ul className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+        {filteredConversations.map((conversation) => (
+          <li key={conversation.id}>
             <InboxItem
-              key={conversation.id}
               profilePicture={
                 conversation.customer.profile_picture_url ??
                 initialsAvatar(conversation.customer.name)
               }
               sender={conversation.customer.name}
+              title={conversation.title}
               time={formatRelativeTime(conversation.last_message_at)}
               platform={conversation.platform}
+              isSelected={conversation.id === selectedId}
+              onClick={() => onSelect(conversation.id)}
             />
-          ))}
-        {!isLoading && !error && filteredConversations.length === 0 && (
-          <p className="p-2 text-sm text-gray-500">No conversations found</p>
+          </li>
+        ))}
+        {filteredConversations.length === 0 && (
+          <li className="p-2 text-sm text-gray-500">No conversations found</li>
         )}
-      </div>
-    </Panel>
+      </ul>
+    </div>
   );
 }
 

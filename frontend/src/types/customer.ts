@@ -7,6 +7,8 @@ export interface Customer {
   name: string;
   profilePictureUrl: string | null;
   channels: Platform[];
+  phone: string | null; // e.g. from WhatsApp, or given in a chat
+  city: string | null; // from their latest shipping address
   ordersCount: number;
   openOrdersCount: number;
   totalSpent: number; // paid orders only (cash collected, not refunded)

@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DropDown from "@/components/ui/DropDown";
+import FormField, { inputClassName } from "@/components/ui/FormField";
 import ImageUpload from "@/components/ui/ImageUpload";
 import type { Product } from "@/types/product";
 import { CATEGORY_OPTIONS } from "../constants";
@@ -14,7 +15,6 @@ interface ProductFormValues {
   sku: string;
   category: string;
   aiDescription: string;
-  description: string;
 }
 
 const EMPTY_FORM: ProductFormValues = {
@@ -25,10 +25,9 @@ const EMPTY_FORM: ProductFormValues = {
   sku: "",
   category: "",
   aiDescription: "",
-  description: "",
 };
 
-// Fields the table doesn't have yet (SKU, descriptions) start empty until the API provides them.
+// Fields the table doesn't have yet (SKU, AI description) start empty until the API provides them.
 function toFormValues(product: Product | null): ProductFormValues {
   if (!product) return EMPTY_FORM;
   return {
@@ -38,36 +37,6 @@ function toFormValues(product: Product | null): ProductFormValues {
     stock: String(product.stock),
     category: product.category,
   };
-}
-
-const inputClassName =
-  "w-full px-3 py-2 text-sm text-gray-900 bg-white border border-gray-200 rounded-lg placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-600";
-
-interface FormFieldProps {
-  label: string;
-  hint?: string;
-  className?: string;
-  children: (id: string, hintId: string | undefined) => React.ReactNode;
-}
-
-// Label + input + optional hint, with the ids wired up for screen readers.
-function FormField({ label, hint, className = "", children }: FormFieldProps) {
-  const id = useId();
-  const hintId = hint ? `${id}-hint` : undefined;
-
-  return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={id} className="text-sm font-medium text-gray-700">
-        {label}
-      </label>
-      {children(id, hintId)}
-      {hint && (
-        <p id={hintId} className="text-xs text-gray-500">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
 }
 
 interface ProductEditSidePanelProps {
@@ -109,7 +78,7 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
         {product ? "Edit Product" : "New Product"}
       </h2>
 
-      {/* The two description boxes grow/shrink to fill the leftover height. */}
+      {/* The AI description box grows/shrinks to fill the leftover height. */}
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
         <ImageUpload
           key={resetCount}
@@ -204,19 +173,6 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
               aria-describedby={hintId}
               value={form.aiDescription}
               onChange={(event) => updateField("aiDescription", event.target.value)}
-              className={`${inputClassName} flex-1 min-h-12 resize-none`}
-            />
-          )}
-        </FormField>
-
-        <FormField label="Item description" className="flex-1 min-h-0" hint="Shown to customers on the product listing.">
-          {(id, hintId) => (
-            <textarea
-              id={id}
-              rows={2}
-              aria-describedby={hintId}
-              value={form.description}
-              onChange={(event) => updateField("description", event.target.value)}
               className={`${inputClassName} flex-1 min-h-12 resize-none`}
             />
           )}

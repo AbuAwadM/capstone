@@ -21,6 +21,21 @@ export interface Conversation {
   customer: CustomerSummary;
 }
 
+export type Sender = "customer" | "agent";
+
+export interface Message {
+  id: number;
+  conversation_id: number;
+  sender: Sender;
+  text: string;
+  created_at: string; // ISO date
+}
+
+/** Changes from the conversation header; only what changed is sent (ConversationUpdate). */
+export type ConversationUpdate = Partial<
+  Pick<Conversation, "title" | "status" | "ai_mode" | "ai_paused">
+>;
+
 // Relative URL: in dev, Vite proxies /api to the backend (see vite.config.ts).
 const BASE_URL = "/api/conversations";
 

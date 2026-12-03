@@ -1,76 +1,54 @@
-function MessageBubble({
-  message,
-  isUser,
-}: {
-  message: string;
-  isUser: boolean;
-}) {
+import { useEffect, useRef } from "react";
+import type { Message } from "@/api/conversations";
+import { formatRelativeTime } from "@/utils/format";
+
+function MessageBubble({ message }: { message: Message }) {
+  // The shop's replies sit on the right, the customer's on the left.
+  const isAgent = message.sender === "agent";
+
   return (
-    <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-2`}>
+    <div className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}>
       <div
-        className={`max-w-xs px-4 py-2 rounded-lg ${
-          isUser
-            ? "bg-blue-500 text-white border border-blue-500"
-            : "bg-white text-black border border-gray-300"
+        className={`max-w-[75%] px-3 py-2 rounded-lg text-sm whitespace-pre-wrap ${
+          isAgent
+            ? "bg-blue-600 text-white"
+            : "bg-white text-gray-900 border border-gray-200"
         }`}
       >
-        {message}
+        {message.text}
       </div>
+      <span className="mt-0.5 text-xs text-gray-400">
+        {formatRelativeTime(message.created_at)}
+      </span>
     </div>
   );
 }
 
-const messages = [
-  { message: "Hello! How can I assist you today?", isUser: false },
-  { message: "I have a question about my order.", isUser: true },
-  { message: "Sure! Can you provide your order number?", isUser: false },
-  { message: "Yes, it's #12345.", isUser: true },
-  { message: "Thank you! Let me check that for you.", isUser: false },
-  {
-    message:
-      "I see order #12345 was shipped on Monday and is currently in transit.",
-    isUser: false,
-  },
-  {
-    message: "The tracking says it's been stuck for 3 days though.",
-    isUser: true,
-  },
-  {
-    message:
-      "I'm sorry about that. It looks like there was a delay at the regional sorting facility.",
-    isUser: false,
-  },
-  { message: "When can I expect it to arrive?", isUser: true },
-  {
-    message:
-      "The updated estimate is this Thursday. I'll keep an eye on it for you.",
-    isUser: false,
-  },
-  { message: "What if it doesn't arrive by then?", isUser: true },
-  {
-    message:
-      "If it hasn't arrived by Friday, we can send a replacement or issue a full refund — whichever you prefer.",
-    isUser: false,
-  },
-  { message: "A replacement would be great in that case.", isUser: true },
-  {
-    message:
-      "Noted! I've added that to your order. Is there anything else I can help with?",
-    isUser: false,
-  },
-  { message: "No, that's all. Thanks for your help!", isUser: true },
-  {
-    message: "You're welcome! Have a great day. 😊",
-    isUser: false,
-  },
-];
+interface ChatBodyProps {
+  messages: Message[]; // oldest first
+}
 
-function ChatBody() {
+function ChatBody({ messages }: ChatBodyProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Keep the newest message in view when a chat opens or a reply is sent.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [messages]);
+
   return (
-    <div className="flex flex-col p-4 h-full overflow-y-auto bg-zinc-100">
-      {messages.map((msg, index) => (
-        <MessageBubble key={index} message={msg.message} isUser={msg.isUser} />
-      ))}
+    <div
+      ref={scrollRef}
+      className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-gray-50"
+    >
+      {messages.length === 0 ? (
+        <p className="text-center text-sm text-gray-500">No messages yet.</p>
+      ) : (
+        messages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
+        ))
+      )}
     </div>
   );
 }

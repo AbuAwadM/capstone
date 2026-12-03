@@ -1,3 +1,4 @@
+import type { OrderStatus } from "@/types/order";
 import type { BadgeOption } from "@/components/ui/OptionBadge";
 import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 
@@ -6,6 +7,7 @@ export const EMPTY_FILTERS: FilterValues = {
   query: "",
   status: "",
   payment: "",
+  source: "",
 };
 
 // Edit labels and colours here — the filters and the table both read from these lists.
@@ -57,3 +59,17 @@ export const PAYMENT_OPTIONS: BadgeOption[] = [
     badgeClassName: "bg-amber-100 text-amber-800",
   },
 ];
+
+export const SOURCE_OPTIONS: BadgeOption[] = [
+  { value: "ai", label: "AI agent", badgeClassName: "bg-purple-100 text-purple-800" },
+  { value: "human", label: "Human agent", badgeClassName: "bg-sky-100 text-sky-800" },
+];
+
+// The happy path an order moves through. Labels come from STATUS_OPTIONS, so
+// renaming a status there renames its progress step too.
+export const ORDER_STEPS = [
+  "pending",
+  "processing",
+  "shipped",
+  "delivered",
+] as const satisfies readonly OrderStatus[];

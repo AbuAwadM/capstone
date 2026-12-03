@@ -24,6 +24,8 @@ export interface ToolBoxProps {
   /** Label for the add button. Defaults to "Add <topic without trailing s>". */
   addLabel?: string;
   onAdd?: () => void;
+  /** Show the "+" icon on the add button. Defaults to true. */
+  showAddIcon?: boolean;
   stats?: StatItem[];
   filters?: FilterConfig[];
   /** Key the search bar writes to in `FilterValues`. */
@@ -36,6 +38,7 @@ export default function ToolBox({
   topic,
   addLabel,
   onAdd,
+  showAddIcon = true,
   stats = [],
   filters = [],
   searchKey = "query",
@@ -53,7 +56,7 @@ export default function ToolBox({
         {onAdd && (
           <Button type="button" size="medium" onClick={onAdd}>
             <span className="flex items-center gap-2">
-              <Plus size={16} aria-hidden="true" />
+              {showAddIcon && <Plus size={16} aria-hidden="true" />}
               {addLabel ?? `Add ${topic.replace(/s$/i, "")}`}
             </span>
           </Button>

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import TabularPageLayout, {
+  EmptySidePanel,
+  NEW_ROW_ID,
   Table,
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
@@ -21,7 +23,7 @@ const INITIAL_PRODUCTS: Product[] = dummyProducts;
 function ProductsPage() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
-  // null means the side panel is in "New Product" mode.
+  // null: nothing selected. NEW_ROW_ID: the panel shows the "New Product" form.
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
 
   const visibleProducts = filterProducts(products, filters);
@@ -58,7 +60,8 @@ function ProductsPage() {
   return (
     <TabularPageLayout
       topic="Products"
-      onAdd={() => setSelectedProductId(null)}
+      onAdd={() => setSelectedProductId(NEW_ROW_ID)}
+      showAddIcon={false}
       stats={stats}
       filters={[
         { key: "category", placeholder: "Filter by category", options: CATEGORY_OPTIONS },
@@ -76,7 +79,13 @@ function ProductsPage() {
       filterValues={filters}
       onFiltersChange={setFilters}
       // Remount per product so the form starts from that product's values.
-      aside={<ProductEditSidePanel key={selectedProduct?.id ?? "new"} product={selectedProduct} />}
+      aside={
+        selectedProduct || selectedProductId === NEW_ROW_ID ? (
+          <ProductEditSidePanel key={selectedProduct?.id ?? NEW_ROW_ID} product={selectedProduct} />
+        ) : (
+          <EmptySidePanel message="Select a product to see its details and stock, or add a new one." />
+        )
+      }
     >
       <Table
         columns={getProductColumns({ maxStock, onToggleVisibleToAi: handleToggleVisibleToAi })}

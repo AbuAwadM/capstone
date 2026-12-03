@@ -1,1 +1,1 @@
-export { default } from './AgentConsolePage'
+export { default } from "./AgentConsolePage";

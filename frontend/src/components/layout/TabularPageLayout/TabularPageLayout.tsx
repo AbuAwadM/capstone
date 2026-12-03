@@ -4,6 +4,10 @@ import ToolBox, { type ToolBoxProps } from "./ToolBox";
 export type { FilterValues, FilterConfig, StatItem } from "./ToolBox";
 
 export { default as Table } from "./Table";
+export { default as EmptySidePanel } from "./EmptySidePanel";
+
+// Selection value that opens the side panel on a blank "New ..." form instead of a row.
+export const NEW_ROW_ID = "new";
 export type { Column, TableProps } from "./Table";
 
 interface TabularPageLayoutProps extends ToolBoxProps {
