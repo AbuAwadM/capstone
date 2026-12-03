@@ -5,6 +5,7 @@ export const PATHS = {
   products: "/products",
   orders: "/orders",
   customers: "/customers",
+  agents: "/agents",
   settings: "/settings",
 };
 

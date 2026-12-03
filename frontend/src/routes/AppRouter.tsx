@@ -7,6 +7,7 @@ import AgentConsolePage from "../pages/AgentConsole";
 import ProductsPage from "../pages/Products";
 import OrdersPage from "../pages/Orders";
 import CustomersPage from "../pages/Customers";
+import AgentsPage from "../pages/Agents";
 import SettingsPage from "../pages/Settings";
 
 function AppRouter() {
@@ -21,6 +22,7 @@ function AppRouter() {
         <Route path={PATHS.products} element={<ProductsPage />} />
         <Route path={PATHS.orders} element={<OrdersPage />} />
         <Route path={PATHS.customers} element={<CustomersPage />} />
+        <Route path={PATHS.agents} element={<AgentsPage />} />
         <Route path={PATHS.settings} element={<SettingsPage />} />
       </Route>
 
