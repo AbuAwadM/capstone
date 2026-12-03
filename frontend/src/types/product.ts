@@ -10,4 +10,6 @@ export type Product = {
   visibleToAi: boolean;
   category: string;
   imageUrl: string | null;
+  /** What the AI assistant should know when answering customers about it. */
+  aiDescription?: string;
 };

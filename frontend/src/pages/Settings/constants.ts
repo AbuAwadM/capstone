@@ -8,13 +8,16 @@ import {
   Truck,
   type LucideIcon,
 } from "lucide-react";
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import type { DropDownOption } from "@/components/ui/DropDown";
 import type {
   AgentPermission,
   AIProvider,
+  DateFormat,
   NotificationEvent,
+  NotificationRecipients,
   SettingsSection,
+  TimeFormat,
 } from "@/types/settings";
 
 // Search param that keeps the open section in the URL, e.g. /settings?section=channels.
@@ -74,26 +77,39 @@ export const SECTIONS: {
 
 // Currencies for the shop's region plus the common international ones. Names come from the browser.
 const CURRENCY_CODES = ["JOD", "USD", "EUR", "SAR", "AED", "EGP"];
-const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
-export const CURRENCY_OPTIONS: DropDownOption[] = CURRENCY_CODES.map((code) => ({
-  value: code,
-  label: `${code} — ${currencyNames.of(code)}`,
-}));
 
-export const DATE_FORMAT_OPTIONS: DropDownOption[] = [
+// Built on first use rather than at import, so the Intl lookups don't run on every app load.
+let currencyOptions: DropDownOption[] | null = null;
+export function getCurrencyOptions(): DropDownOption[] {
+  if (!currencyOptions) {
+    const names = new Intl.DisplayNames(["en"], { type: "currency" });
+    currencyOptions = CURRENCY_CODES.map((code) => ({
+      value: code,
+      label: `${code} — ${names.of(code)}`,
+    }));
+  }
+  return currencyOptions;
+}
+
+let timeZoneOptions: DropDownOption[] | null = null;
+export function getTimeZoneOptions(): DropDownOption[] {
+  timeZoneOptions ??= Intl.supportedValuesOf("timeZone").map((zone) => ({
+    value: zone,
+    label: zone.replaceAll("_", " "),
+  }));
+  return timeZoneOptions;
+}
+
+export const DATE_FORMAT_OPTIONS: DropDownOption<DateFormat>[] = [
   { value: "us", label: "Nov 20, 2026" },
   { value: "gb", label: "20 Nov 2026" },
   { value: "iso", label: "2026-11-20" },
 ];
 
-export const TIME_FORMAT_OPTIONS: DropDownOption[] = [
+export const TIME_FORMAT_OPTIONS: DropDownOption<TimeFormat>[] = [
   { value: "12h", label: "12-hour (2:30 PM)" },
   { value: "24h", label: "24-hour (14:30)" },
 ];
-
-export const TIME_ZONE_OPTIONS: DropDownOption[] = Intl.supportedValuesOf("timeZone").map(
-  (zone) => ({ value: zone, label: zone.replaceAll("_", " ") }),
-);
 
 // ---------- Channels ----------
 
@@ -165,9 +181,11 @@ export const AI_PROVIDERS: Record<
   openai: { label: "OpenAI", keyPlaceholder: "sk-...", models: null },
 };
 
-export const AI_PROVIDER_OPTIONS: DropDownOption[] = Object.entries(AI_PROVIDERS).map(
-  ([value, { label }]) => ({ value, label }),
-);
+const AI_PROVIDER_KEYS: AIProvider[] = ["anthropic", "openai"];
+export const AI_PROVIDER_OPTIONS: DropDownOption<AIProvider>[] = AI_PROVIDER_KEYS.map((value) => ({
+  value,
+  label: AI_PROVIDERS[value].label,
+}));
 
 // ---------- Notifications ----------
 
@@ -199,7 +217,7 @@ export const NOTIFICATION_EVENTS: {
   },
 ];
 
-export const RECIPIENT_OPTIONS: DropDownOption[] = [
+export const RECIPIENT_OPTIONS: DropDownOption<NotificationRecipients>[] = [
   { value: "everyone", label: "Everyone" },
   { value: "admins", label: "Admins only" },
 ];

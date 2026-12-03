@@ -50,7 +50,7 @@ function ImageUpload({ src = null, label = "Image", className = "", onChange }: 
           {shownImage ? (
             <img src={shownImage} alt={`${label} preview`} className="object-cover w-full h-full" />
           ) : (
-            <span className="flex items-center gap-2 text-sm text-gray-400">
+            <span className="flex items-center gap-2 text-sm text-gray-500">
               <ImagePlus size={20} strokeWidth={1.5} aria-hidden="true" />
               {label}
             </span>

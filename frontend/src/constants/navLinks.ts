@@ -8,19 +8,20 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { PATHS } from "@/routes/paths";
 
-export interface NavLink {
+export interface NavLinkItem {
   label: string;
-  key: string;
+  to: string;
   icon: LucideIcon;
 }
 
-export const navLinks: NavLink[] = [
-  { label: "Dashboard", key: "dashboard", icon: LayoutGrid },
-  { label: "Agent Console", key: "agent-console", icon: MessagesSquare },
-  { label: "Products", key: "products", icon: Box },
-  { label: "Orders", key: "orders", icon: ShoppingBag },
-  { label: "Customers", key: "customers", icon: UsersRound },
-  { label: "Agents", key: "agents", icon: Headset },
-  { label: "Settings", key: "settings", icon: Settings2 },
+export const navLinks: NavLinkItem[] = [
+  { label: "Dashboard", to: PATHS.dashboard, icon: LayoutGrid },
+  { label: "Agent Console", to: PATHS.agentConsole, icon: MessagesSquare },
+  { label: "Products", to: PATHS.products, icon: Box },
+  { label: "Orders", to: PATHS.orders, icon: ShoppingBag },
+  { label: "Customers", to: PATHS.customers, icon: UsersRound },
+  { label: "Agents", to: PATHS.agents, icon: Headset },
+  { label: "Settings", to: PATHS.settings, icon: Settings2 },
 ];

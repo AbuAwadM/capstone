@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
+
 export interface ButtonGroupItem {
-  label: React.ReactNode;
+  label: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   active?: boolean;
@@ -7,35 +9,25 @@ export interface ButtonGroupItem {
 
 interface ButtonGroupProps {
   buttons: ButtonGroupItem[];
-  size?: "small" | "medium" | "large";
+  /** Accessible name for the group, e.g. "AI reply mode". */
+  label?: string;
+  size?: "small" | "medium";
   className?: string;
 }
 
 const sizeClasses = {
-  small: "py-1 px-3 text-sm",
-  medium: "py-2 px-4 text-sm",
-  large: "py-3 px-6 text-base",
+  small: "px-2.5 py-1 text-xs",
+  medium: "px-3 py-1.5 text-sm",
 };
 
-const baseClasses =
-  "bg-slate-800 text-center text-white transition-all shadow-md hover:shadow-lg hover:bg-slate-700 focus:bg-slate-700 focus:shadow-none active:bg-slate-700 active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none";
-
-// Returns the rounding/border classes for a button based on its position in the group.
-function getPositionClasses(index: number, total: number): string {
-  if (total === 1) return "rounded-md border border-transparent";
-  if (index === 0) return "rounded-md rounded-r-none border border-transparent";
-  if (index === total - 1)
-    return "rounded-md rounded-l-none border border-transparent";
-  return "rounded-none border-l border-r border-slate-700";
-}
-
-function ButtonGroup({
-  buttons,
-  size = "medium",
-  className = "",
-}: ButtonGroupProps) {
+/** A segmented control: a row of joined buttons where the active one is highlighted. */
+function ButtonGroup({ buttons, label, size = "medium", className = "" }: ButtonGroupProps) {
   return (
-    <div className={`flex ${className}`} role="group">
+    <div
+      role="group"
+      aria-label={label}
+      className={`inline-flex gap-0.5 p-0.5 bg-white border border-gray-200 rounded-lg ${className}`}
+    >
       {buttons.map((button, index) => (
         <button
           key={index}
@@ -43,10 +35,9 @@ function ButtonGroup({
           onClick={button.onClick}
           disabled={button.disabled}
           aria-pressed={button.active}
-          className={`${baseClasses} ${sizeClasses[size]} ${getPositionClasses(
-            index,
-            buttons.length,
-          )} ${button.active ? "bg-slate-700" : ""}`}
+          className={`${sizeClasses[size]} whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+            button.active ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100"
+          }`}
         >
           {button.label}
         </button>

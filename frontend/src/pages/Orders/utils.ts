@@ -1,6 +1,7 @@
 import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import type { Order, OrderStatus } from "@/types/order";
-import { ORDER_STEPS, OVERDUE_FILTER_VALUE } from "./constants";
+import { ORDER_STEPS, OVERDUE_FILTER_VALUE } from "@/constants/orders";
+import { matchesSearch } from "@/utils/search";
 
 // Orders that are still on their way to the customer.
 const OPEN_STATUSES: OrderStatus[] = ["pending", "processing", "shipped"];
@@ -25,6 +26,17 @@ export function todayIsoDate(): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/**
+ * Cancelled or returned and never paid: no cash was ever due, so "Unpaid" would
+ * wrongly read as money owed. The payment is shown as "—" instead.
+ */
+export function isPaymentNotApplicable(order: Order): boolean {
+  return (
+    (order.status === "cancelled" || order.status === "returned") &&
+    order.payment === "unpaid"
+  );
+}
+
 /** Still open, and the expected delivery date has passed. */
 export function isOverdue(order: Order): boolean {
   return (
@@ -38,17 +50,14 @@ export function filterOrders(
   orders: Order[],
   { query = "", status = "", payment = "", source = "" }: FilterValues,
 ): Order[] {
-  const search = query.trim().toLowerCase();
-
   return orders.filter(
     (order) =>
-      (!search ||
-        order.id.toLowerCase().includes(search) ||
-        order.customerName.toLowerCase().includes(search)) &&
+      matchesSearch(query, order.id, order.customerName) &&
       // "Overdue" isn't a status of its own, so it's checked separately.
       (!status ||
         (status === OVERDUE_FILTER_VALUE ? isOverdue(order) : order.status === status)) &&
-      (!payment || order.payment === payment) &&
+      // Orders showing "—" (no payment was ever due) match no payment filter.
+      (!payment || (order.payment === payment && !isPaymentNotApplicable(order))) &&
       (!source || order.source === source),
   );
 }

@@ -4,51 +4,30 @@ import TabularPageLayout, {
   type Column,
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
+import EmptySidePanel from "@/components/layout/TabularPageLayout/EmptySidePanel";
 import Avatar from "@/components/ui/Avatar";
 import type { DropDownOption } from "@/components/ui/DropDown";
 import PlatformBadge from "@/components/ui/PlatformBadge";
+import CustomerProfile from "@/components/customer/CustomerProfile";
+import {
+  CUSTOMERS,
+  ORDERS_BY_CUSTOMER,
+  groupByCustomer,
+} from "@/components/customer/customerData";
 import { PLATFORM_OPTIONS } from "@/constants/platforms";
-import type { Conversation } from "@/api/conversations";
-import dummyConversations from "@/data/dummyConversations.json";
-import dummyCustomers from "@/data/dummyCustomers.json";
-import dummyOrders from "@/data/dummyOrders.json";
+import { useSearchParamState } from "@/hooks/useSearchParamState";
+import { CUSTOMER_PARAM } from "@/routes/paths";
 import type { Customer } from "@/types/customer";
-import type { Order } from "@/types/order";
 import { formatDate, formatPrice, formatRelativeTime } from "@/utils/format";
-import CustomerSidePanel from "./Components/CustomerSidePanel";
-
-// Placeholder data — replace with the response from the FastAPI endpoint.
-const INITIAL_CUSTOMERS = dummyCustomers as Customer[];
-
-/** Groups items by customer id, newest first, for the side panel. */
-function groupByCustomer<T>(
-  items: T[],
-  getCustomerId: (item: T) => number,
-  getDate: (item: T) => string,
-): Map<number, T[]> {
-  const groups = new Map<number, T[]>();
-  const newestFirst = items.toSorted((a, b) => getDate(b).localeCompare(getDate(a)));
-  for (const item of newestFirst) {
-    const id = getCustomerId(item);
-    groups.set(id, [...(groups.get(id) ?? []), item]);
-  }
-  return groups;
-}
+import { matchesSearch } from "@/utils/search";
+import { MOCK_CONVERSATIONS } from "@/data/mocks";
 
 // Placeholder data — replace with per-customer requests when the panel opens.
-const ORDERS_BY_CUSTOMER = groupByCustomer(
-  dummyOrders as Order[],
-  (order) => order.customerId,
-  (order) => order.placedAt,
-);
 const CONVERSATIONS_BY_CUSTOMER = groupByCustomer(
-  dummyConversations as Conversation[],
+  MOCK_CONVERSATIONS,
   (conversation) => conversation.customer.id,
   (conversation) => conversation.last_message_at,
 );
-
-// An empty string means "no filter" — it's the value of each control's placeholder.
-const EMPTY_FILTERS: FilterValues = { query: "", channel: "", hasOrders: "" };
 
 const HAS_ORDERS_OPTIONS: DropDownOption[] = [
   { value: "yes", label: "Has orders" },
@@ -71,6 +50,7 @@ const COLUMNS: Column<Customer>[] = [
   {
     key: "channels",
     header: "Channels",
+    hideBelow: "md",
     render: (customer) => (
       <span className="flex gap-1.5">
         {customer.channels.map((platform) => (
@@ -84,6 +64,7 @@ const COLUMNS: Column<Customer>[] = [
     key: "totalSpent",
     header: "Total spent",
     render: (customer) => formatPrice(customer.totalSpent),
+    className: "whitespace-nowrap",
   },
   {
     key: "lastContact",
@@ -91,33 +72,40 @@ const COLUMNS: Column<Customer>[] = [
     render: (customer) =>
       customer.lastContactAt ? formatRelativeTime(customer.lastContactAt) : "—",
     className: "whitespace-nowrap",
+    hideBelow: "lg",
   },
   {
     key: "customerSince",
     header: "Customer since",
     render: (customer) => formatDate(customer.createdAt),
     className: "whitespace-nowrap",
+    hideBelow: "xl",
   },
 ];
+
+function stripSpaces(text: string): string {
+  return text.replace(/\s/g, "");
+}
 
 function filterCustomers(
   customers: Customer[],
   { query = "", channel = "", hasOrders = "" }: FilterValues,
 ): Customer[] {
-  const search = query.trim().toLowerCase();
-
   return customers.filter(
     (customer) =>
-      (!search || customer.name.toLowerCase().includes(search)) &&
+      // Phones are stored as "+962 79 123 4567"; ignore spaces so "79123" and "79 123" both match.
+      (matchesSearch(query, customer.name) ||
+        matchesSearch(stripSpaces(query), customer.phone && stripSpaces(customer.phone))) &&
       (!channel || customer.channels.includes(channel as Customer["channels"][number])) &&
       (!hasOrders || customer.ordersCount > 0 === (hasOrders === "yes")),
   );
 }
 
 function CustomersPage() {
-  const [customers] = useState<Customer[]>(INITIAL_CUSTOMERS);
-  const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [customers] = useState<Customer[]>(CUSTOMERS);
+  const [filters, setFilters] = useState<FilterValues>({});
+  // The selection lives in the URL (?customer=3), so other pages can link here and Back keeps it.
+  const [selectedCustomerId, setSelectedCustomerId] = useSearchParamState(CUSTOMER_PARAM);
   // Fixed when the page opens, so "New this week" doesn't change on every re-render.
   const [weekAgo] = useState(() => Date.now() - WEEK_IN_MS);
 
@@ -142,6 +130,7 @@ function CustomersPage() {
   return (
     <TabularPageLayout
       topic="Customers"
+      searchPlaceholder="Search name or phone..."
       stats={stats}
       filters={[
         { key: "channel", placeholder: "Filter by channel", options: PLATFORM_OPTIONS },
@@ -150,18 +139,19 @@ function CustomersPage() {
       filterValues={filters}
       onFiltersChange={setFilters}
       aside={
-        <CustomerSidePanel
-          customer={selectedCustomer}
-          orders={
-            selectedCustomer ? (ORDERS_BY_CUSTOMER.get(selectedCustomer.id) ?? []) : []
-          }
-          conversations={
-            selectedCustomer
-              ? (CONVERSATIONS_BY_CUSTOMER.get(selectedCustomer.id) ?? [])
-              : []
-          }
-        />
+        selectedCustomer ? (
+          <CustomerProfile
+            customer={selectedCustomer}
+            orders={ORDERS_BY_CUSTOMER.get(selectedCustomer.id) ?? []}
+            conversations={CONVERSATIONS_BY_CUSTOMER.get(selectedCustomer.id) ?? []}
+          />
+        ) : selectedCustomerId ? (
+          // A stale or mistyped link: say so instead of showing the "select a customer" hint.
+          <EmptySidePanel message="Customer not found. It may have been removed." />
+        ) : null
       }
+      emptyAsideMessage="Select a customer to see their orders and conversations."
+      onAsideClose={() => setSelectedCustomerId(null)}
     >
       <Table
         columns={COLUMNS}

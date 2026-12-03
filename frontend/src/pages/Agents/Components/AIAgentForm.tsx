@@ -1,13 +1,15 @@
-import { useId, useState } from "react";
-import type { AIMode, Platform } from "@/api/conversations";
+import { useId, useRef, useState } from "react";
+import type { AIMode, Platform } from "@/types/conversation";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FormField, { inputClassName } from "@/components/ui/FormField";
+import FormFooter from "@/components/ui/FormFooter";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import Toggle from "@/components/ui/Toggle";
 import { AI_MODE_OPTIONS } from "@/constants/conversations";
-import { PLATFORMS } from "@/constants/platforms";
+import { ALL_PLATFORMS } from "@/constants/platforms";
 import type { AIAgent, Agent } from "@/types/agent";
+import { useAgentForm } from "../useAgentForm";
 import { isAI } from "../utils";
 
 interface AIAgentFormValues {
@@ -27,22 +29,24 @@ function toFormValues(agent: AIAgent | null): AIAgentFormValues {
   };
 }
 
-const ALL_PLATFORMS = Object.keys(PLATFORMS) as Platform[];
-
 interface AIAgentFormProps {
   // null = adding a new AI agent.
   agent: AIAgent | null;
   agents: Agent[];
   onSave: (agent: AIAgent) => void;
   onDelete: (agentId: number) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }
 
-function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
-  const initialForm = toFormValues(agent);
-  const [form, setForm] = useState<AIAgentFormValues>(initialForm);
-  const [error, setError] = useState<string | null>(null);
+function AIAgentForm({ agent, agents, onSave, onDelete, onDirtyChange }: AIAgentFormProps) {
+  const { form, setForm, isDirty, error, setError, updateField, reset } = useAgentForm(
+    toFormValues(agent),
+    onDirtyChange,
+  );
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const modeName = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const channelsRef = useRef<HTMLFieldSetElement>(null);
 
   // Other active AI agents per channel, so the admin can see when two would answer the same chats.
   const otherAgentsByChannel = new Map<Platform, string[]>();
@@ -56,11 +60,6 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
     }
   }
 
-  function updateField<K extends keyof AIAgentFormValues>(field: K, value: AIAgentFormValues[K]) {
-    setForm((current) => ({ ...current, [field]: value }));
-    setError(null);
-  }
-
   function toggleChannel(platform: Platform, checked: boolean) {
     updateField(
       "channels",
@@ -71,14 +70,23 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
 
   function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (form.channels.length === 0) {
-      setError("Pick at least one channel for this AI agent to answer on.");
+    const values = { ...form, name: form.name.trim(), instructions: form.instructions.trim() };
+
+    if (!values.name) {
+      setError({ field: "name", message: "Enter a name for this AI agent." });
+      nameRef.current?.focus();
+      return;
+    }
+    if (values.channels.length === 0) {
+      setError({ field: "channels", message: "Pick at least one channel for this AI agent to answer on." });
+      channelsRef.current?.querySelector("input")?.focus();
       return;
     }
 
-    const values = { ...form, name: form.name.trim(), instructions: form.instructions.trim() };
     if (agent) {
       onSave({ ...agent, ...values });
+      // Show the cleaned-up values, so the form counts as saved.
+      setForm(values);
     } else {
       onSave({
         id: 0, // set by the server
@@ -91,8 +99,8 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-      <div className="flex flex-col flex-1 min-h-0 gap-3 overflow-y-auto">
+    <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+      <div className="flex flex-col flex-1 min-h-0 gap-3 p-4 overflow-y-auto">
         {/* Pausing applies straight away, like the Human Mode button in the Agent Console. */}
         {agent && (
           <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-gray-50">
@@ -115,9 +123,11 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
         <FormField label="Name">
           {(id) => (
             <input
+              ref={nameRef}
               id={id}
               type="text"
-              required
+              autoComplete="off"
+              aria-invalid={error?.field === "name" || undefined}
               value={form.name}
               placeholder="e.g. Sales Assistant"
               onChange={(event) => updateField("name", event.target.value)}
@@ -126,7 +136,7 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
           )}
         </FormField>
 
-        <fieldset className="flex flex-col gap-1.5">
+        <fieldset ref={channelsRef} className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-sm font-medium text-gray-700">Channels</legend>
           {ALL_PLATFORMS.map((platform) => {
             const others = otherAgentsByChannel.get(platform);
@@ -138,6 +148,7 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
                 <input
                   type="checkbox"
                   checked={form.channels.includes(platform)}
+                  aria-invalid={error?.field === "channels" || undefined}
                   onChange={(event) => toggleChannel(platform, event.target.checked)}
                   className="w-4 h-4 accent-blue-600"
                 />
@@ -168,7 +179,7 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
                 name={modeName}
                 value={option.value}
                 checked={form.aiMode === option.value}
-                onChange={() => updateField("aiMode", option.value as AIMode)}
+                onChange={() => updateField("aiMode", option.value)}
                 className="mt-0.5 w-4 h-4 accent-blue-600"
               />
               <span>
@@ -200,33 +211,19 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
         </FormField>
       </div>
 
-      {error && (
-        <p role="alert" className="shrink-0 pt-3 text-sm text-red-600">
-          {error}
-        </p>
-      )}
-
-      {/* Delete sits apart on the left so it's harder to hit by mistake. */}
-      <div className="flex items-center justify-between shrink-0 gap-2 pt-3 mt-3 border-t border-gray-200">
-        {agent && (
-          <Button type="button" color="danger" onClick={() => setIsDeleteDialogOpen(true)}>
-            Delete
-          </Button>
-        )}
-        <div className="flex gap-2 ml-auto">
-          <Button
-            type="button"
-            color="clear"
-            onClick={() => {
-              setForm(initialForm);
-              setError(null);
-            }}
-          >
-            Reset
-          </Button>
-          <Button type="submit">{agent ? "Save changes" : "Add AI agent"}</Button>
-        </div>
-      </div>
+      <FormFooter
+        submitLabel={agent ? "Save changes" : "Add AI agent"}
+        onReset={reset}
+        disabled={!isDirty}
+        error={error?.message}
+        danger={
+          agent && (
+            <Button color="danger" onClick={() => setIsDeleteDialogOpen(true)}>
+              Delete
+            </Button>
+          )
+        }
+      />
 
       <ConfirmDialog
         open={isDeleteDialogOpen}

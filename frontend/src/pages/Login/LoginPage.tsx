@@ -1,70 +1,89 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
-import Button from "../../components/ui/Button";
-import users from "../../data/users.json";
-import { PATHS } from "../../routes/paths";
-
-const inputClassName =
-  "mt-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500";
-
-const validateForm = (username: string, password: string): boolean => {
-  if (!username || !password) {
-    alert(
-      "Please fill in all fields. \n Username: admin \n Password: omnishop ",
-    );
-    return false;
-  }
-  return true;
-};
+import { Navigate, useLocation, useNavigate } from "react-router";
+import { Store } from "lucide-react";
+import Button from "@/components/ui/Button";
+import FormField, { inputClassName } from "@/components/ui/FormField";
+import { MOCK_USERNAMES } from "@/data/mocks";
+import { useAuth } from "@/hooks/useAuth";
+import { PATHS } from "@/routes/paths";
 
 function LoginPage() {
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (event: React.SubmitEvent<HTMLFormElement>) => {
+  // Where ProtectedRoute was sending the user before it redirected here, including ?order=… deep links.
+  const redirectedFrom = location.state?.from;
+  const from: string = redirectedFrom
+    ? `${redirectedFrom.pathname}${redirectedFrom.search}${redirectedFrom.hash}`
+    : PATHS.dashboard;
+
+  if (user) return <Navigate to={from} replace />;
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!validateForm(username, password)) return;
-    if (!users.some((user) => user.username === username)) {
-      alert("User not found.");
+    const name = username.trim();
+    if (!name || !password) {
+      setError("Enter your username and password.");
       return;
     }
-    navigate(PATHS.dashboard);
-  };
+    // TODO: POST credentials to the auth endpoint. Until it exists, only the username is checked.
+    if (!MOCK_USERNAMES.includes(name)) {
+      setError("Incorrect username or password.");
+      return;
+    }
+    login({ username: name });
+    navigate(from, { replace: true });
+  }
 
   return (
-    <div className="flex justify-center items-center h-screen bg-gray-50">
-      <div className="w-full max-w-100 p-12 bg-white rounded-xl shadow-sm">
-        <div className="mb-6 text-center">
-          <h1 className="text-4xl font-bold text-gray-900 my-2">Omnishop</h1>
-          <p className="text-gray-600">Log in to your account</p>
+    <div className="flex items-center justify-center min-h-dvh p-4 bg-gray-100">
+      <main className="w-full max-w-sm p-8 bg-white rounded-xl shadow-sm sm:p-10">
+        <div className="flex flex-col items-center gap-2 mb-8 text-center">
+          <Store size={32} strokeWidth={1.5} aria-hidden="true" className="text-gray-900" />
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900">OmniShop</h1>
+          <p className="text-sm text-gray-600">Log in to your account</p>
         </div>
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div className="flex flex-col">
-            <label htmlFor="username">Username</label>
-            <input
-              type="text"
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className={inputClassName}
-            />
-          </div>
-          <div className="flex flex-col">
-            <label htmlFor="password">Password</label>
-            <input
-              type="password"
-              id="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClassName}
-            />
-          </div>
-          <Button type="submit" className="w-full">
-            Login
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+          <FormField label="Username">
+            {(id) => (
+              <input
+                id={id}
+                type="text"
+                autoComplete="username"
+                value={username}
+                aria-invalid={error ? true : undefined}
+                onChange={(e) => setUsername(e.target.value)}
+                className={inputClassName}
+              />
+            )}
+          </FormField>
+          <FormField label="Password">
+            {(id) => (
+              <input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                aria-invalid={error ? true : undefined}
+                onChange={(e) => setPassword(e.target.value)}
+                className={inputClassName}
+              />
+            )}
+          </FormField>
+          {error && (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          <Button type="submit" size="medium" className="w-full mt-2">
+            Log in
           </Button>
         </form>
-      </div>
+      </main>
     </div>
   );
 }

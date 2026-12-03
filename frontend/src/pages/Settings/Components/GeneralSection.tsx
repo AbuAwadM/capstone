@@ -1,18 +1,17 @@
 import { useState } from "react";
 import DropDown from "@/components/ui/DropDown";
 import FormField, { inputClassName } from "@/components/ui/FormField";
-import type { DateFormat, TimeFormat } from "@/types/settings";
 import {
-  CURRENCY_OPTIONS,
   DATE_FORMAT_OPTIONS,
+  getCurrencyOptions,
+  getTimeZoneOptions,
   TIME_FORMAT_OPTIONS,
-  TIME_ZONE_OPTIONS,
 } from "../constants";
+import type { SectionProps } from "../types";
 import { previewDateTime, previewPrice } from "../utils";
 import SettingsGroup from "./SettingsGroup";
-import type { SectionProps } from "./types";
 
-function GeneralSection({ value, onChange }: SectionProps<"general">) {
+function GeneralSection({ value, onChange, invalidField }: SectionProps<"general">) {
   // Fixed when the page opens, so the preview doesn't tick while you edit.
   const [now] = useState(() => new Date());
 
@@ -23,81 +22,96 @@ function GeneralSection({ value, onChange }: SectionProps<"general">) {
   return (
     <>
       <SettingsGroup title="Store">
-        <FormField label="Store name" hint="Shown in the sidebar and on the login page.">
-          {(id, hintId) => (
-            <input
-              id={id}
-              type="text"
-              required
-              aria-describedby={hintId}
-              value={value.storeName}
-              onChange={(event) => update("storeName", event.target.value)}
-              className={inputClassName}
-            />
-          )}
-        </FormField>
+        <div data-field="storeName" className="contents">
+          <FormField label="Store name" hint="The name of your shop.">
+            {(id, hintId) => (
+              <input
+                id={id}
+                type="text"
+                aria-describedby={hintId}
+                aria-invalid={invalidField === "storeName" || undefined}
+                value={value.storeName}
+                onChange={(event) => update("storeName", event.target.value)}
+                className={inputClassName}
+              />
+            )}
+          </FormField>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup
         title="Currency"
         description="Used for every price, order total and delivery fee."
       >
-        <DropDown
-          value={value.currency}
-          options={CURRENCY_OPTIONS}
-          placeholder="Select a currency"
-          onChange={(currency) => currency && update("currency", currency)}
-        />
-        <p className="text-xs text-gray-500">
-          Existing prices aren't converted. Change product prices yourself if the currency changes.
-        </p>
+        <FormField
+          label="Store currency"
+          hint="Existing prices aren't converted. Change product prices yourself if the currency changes."
+        >
+          {(id, hintId) => (
+            <DropDown
+              id={id}
+              aria-describedby={hintId}
+              value={value.currency}
+              options={getCurrencyOptions()}
+              placeholder="Select a currency"
+              onChange={(currency) => currency && update("currency", currency)}
+            />
+          )}
+        </FormField>
       </SettingsGroup>
 
       <SettingsGroup
         title="Date and time"
         description="Times are saved in UTC and shown in the store's time zone."
       >
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-gray-700">Date format</span>
-            <DropDown
-              value={value.dateFormat}
-              options={DATE_FORMAT_OPTIONS}
-              placeholder="Select a date format"
-              onChange={(format) => format && update("dateFormat", format as DateFormat)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-gray-700">Time format</span>
-            <DropDown
-              value={value.timeFormat}
-              options={TIME_FORMAT_OPTIONS}
-              placeholder="Select a time format"
-              onChange={(format) => format && update("timeFormat", format as TimeFormat)}
-            />
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Date format">
+            {(id) => (
+              <DropDown
+                id={id}
+                value={value.dateFormat}
+                options={DATE_FORMAT_OPTIONS}
+                placeholder="Select a date format"
+                onChange={(format) => format && update("dateFormat", format)}
+              />
+            )}
+          </FormField>
+          <FormField label="Time format">
+            {(id) => (
+              <DropDown
+                id={id}
+                value={value.timeFormat}
+                options={TIME_FORMAT_OPTIONS}
+                placeholder="Select a time format"
+                onChange={(format) => format && update("timeFormat", format)}
+              />
+            )}
+          </FormField>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-gray-700">Time zone</span>
-          <DropDown
-            value={value.timeZone}
-            options={TIME_ZONE_OPTIONS}
-            placeholder="Select a time zone"
-            onChange={(zone) => zone && update("timeZone", zone)}
-          />
-          <p className="text-xs text-gray-500">
-            Decides when "today" starts, so order dates and Overdue are the same for every agent.
-          </p>
-        </div>
+        <FormField
+          label="Time zone"
+          hint={`Decides when "today" starts, so order dates and Overdue are the same for every agent.`}
+        >
+          {(id, hintId) => (
+            <DropDown
+              id={id}
+              aria-describedby={hintId}
+              value={value.timeZone}
+              options={getTimeZoneOptions()}
+              placeholder="Select a time zone"
+              onChange={(zone) => zone && update("timeZone", zone)}
+            />
+          )}
+        </FormField>
       </SettingsGroup>
 
       <SettingsGroup title="Preview">
         <dl className="space-y-1.5 text-sm">
-          <div className="flex justify-between gap-2">
+          <div className="flex flex-wrap justify-between gap-x-2">
             <dt className="text-gray-600">Price</dt>
             <dd className="text-gray-900 tabular-nums">{previewPrice(149.97, value.currency)}</dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex flex-wrap justify-between gap-x-2">
             <dt className="text-gray-600">Date and time</dt>
             <dd className="text-gray-900 tabular-nums">
               {previewDateTime(now, value.dateFormat, value.timeFormat, value.timeZone)}

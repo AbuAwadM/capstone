@@ -1,6 +1,7 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 import type { FilterValues } from "@/components/layout/TabularPageLayout/TabularPageLayout";
-import { PLATFORMS } from "@/constants/platforms";
+import { ALL_PLATFORMS } from "@/constants/platforms";
+import { matchesSearch } from "@/utils/search";
 import type { AIAgent, Agent, HumanAgent } from "@/types/agent";
 
 export function isHuman(agent: Agent): agent is HumanAgent {
@@ -33,20 +34,16 @@ export function getChannelsWithoutAI(agents: Agent[]): Platform[] {
   const covered = new Set(
     agents.filter(isAI).filter((a) => a.status === "active").flatMap((a) => a.channels),
   );
-  return (Object.keys(PLATFORMS) as Platform[]).filter((platform) => !covered.has(platform));
+  return ALL_PLATFORMS.filter((platform) => !covered.has(platform));
 }
 
 export function filterAgents(
   agents: Agent[],
   { query = "", kind = "", role = "", status = "" }: FilterValues,
 ): Agent[] {
-  const search = query.trim().toLowerCase();
-
   return agents.filter(
     (agent) =>
-      (!search ||
-        agent.name.toLowerCase().includes(search) ||
-        (isHuman(agent) && agent.email.toLowerCase().includes(search))) &&
+      matchesSearch(query, agent.name, isHuman(agent) ? agent.email : null) &&
       (!kind || agent.kind === kind) &&
       // AI agents have no role, so a role filter only keeps human agents.
       (!role || (isHuman(agent) && agent.role === role)) &&

@@ -38,17 +38,6 @@ export function formatRelativeTime(iso: string): string {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-/** Placeholder avatar with the person's initials, for customers without a picture. */
-export function initialsAvatar(name: string): string {
-  const initials = name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return `https://placehold.co/64?text=${encodeURIComponent(initials)}`;
-}
-
 /** "+962 79 123 4567" → "tel:+962791234567". Spaces are dropped so phones dial it correctly. */
 export function toTelHref(phone: string): string {
   return `tel:${phone.replace(/\s/g, "")}`;

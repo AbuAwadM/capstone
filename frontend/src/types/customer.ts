@@ -1,4 +1,4 @@
-import type { Platform } from "@/api/conversations";
+import type { Platform } from "@/types/conversation";
 
 // Customers are created when someone first messages the shop; the admin can't add or merge them.
 // The counts and totals are worked out by the backend from the customer's orders and conversations.

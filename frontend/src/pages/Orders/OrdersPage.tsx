@@ -1,39 +1,37 @@
 import { useState } from "react";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { ORDER_PARAM } from "@/routes/paths";
+import EmptySidePanel from "@/components/layout/TabularPageLayout/EmptySidePanel";
 import TabularPageLayout, {
-  EmptySidePanel,
   Table,
   type Column,
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
-import dummyOrders from "@/data/dummyOrders.json";
-import dummyCustomers from "@/data/dummyCustomers.json";
-import type { Customer } from "@/types/customer";
 import type { Order } from "@/types/order";
 import Badge from "@/components/ui/Badge";
 import OptionBadge from "@/components/ui/OptionBadge";
 import { formatDate, formatPrice } from "@/utils/format";
 import {
-  EMPTY_FILTERS,
   OVERDUE_BADGE_CLASS_NAME,
   PAYMENT_OPTIONS,
   SOURCE_OPTIONS,
   STATUS_FILTER_OPTIONS,
   STATUS_OPTIONS,
-} from "./constants";
+} from "@/constants/orders";
 import OrderSidePanel from "./Components/OrderSidePanel";
+import PaymentBadge from "./Components/PaymentBadge";
 import { filterOrders, isAwaitingPayment, isOpen, isOverdue } from "./utils";
+import { MOCK_CUSTOMERS, MOCK_ORDERS } from "@/data/mocks";
 
 // Placeholder data — replace with the response from the FastAPI endpoint.
 // Newest first, the order the admin works through them.
-const INITIAL_ORDERS = (dummyOrders as Order[]).toSorted((a, b) =>
+const INITIAL_ORDERS = MOCK_ORDERS.toSorted((a, b) =>
   b.placedAt.localeCompare(a.placedAt),
 );
 
 // Placeholder data — replace with the customers endpoint. Keyed by id for the side panel lookup.
 const CUSTOMERS_BY_ID = new Map(
-  (dummyCustomers as Customer[]).map((customer) => [customer.id, customer]),
+  MOCK_CUSTOMERS.map((customer) => [customer.id, customer]),
 );
 
 const COLUMNS: Column<Order>[] = [
@@ -41,25 +39,39 @@ const COLUMNS: Column<Order>[] = [
     key: "id",
     header: "Order #",
     render: (order) => (
-      <span className="font-medium text-gray-900">{order.id}</span>
+      <div className="flex flex-col">
+        <span className="font-medium text-gray-900 whitespace-nowrap">{order.id}</span>
+        {/* Phones drop the Customer column, so the name moves under the order number. */}
+        <span className="text-xs text-gray-500 sm:hidden">{order.customerName}</span>
+      </div>
     ),
   },
   {
     key: "customer",
     header: "Customer",
     render: (order) => order.customerName,
+    hideBelow: "sm",
   },
   {
     key: "placed",
     header: "Placed",
     render: (order) => formatDate(order.placedAt),
     className: "whitespace-nowrap",
+    hideBelow: "lg",
   },
-  { key: "items", header: "Items", render: (order) => order.items },
+  // Items and Source are also in the side panel, which takes a third of the width from xl,
+  // so they only get a column on very wide screens (hideBelow stops at xl).
+  {
+    key: "items",
+    header: "Items",
+    render: (order) => order.items,
+    hideBelow: "2xl",
+  },
   {
     key: "total",
     header: "Total",
     render: (order) => formatPrice(order.total),
+    className: "whitespace-nowrap tabular-nums",
   },
   {
     key: "status",
@@ -76,9 +88,8 @@ const COLUMNS: Column<Order>[] = [
   {
     key: "payment",
     header: "Payment",
-    render: (order) => (
-      <OptionBadge options={PAYMENT_OPTIONS} value={order.payment} />
-    ),
+    render: (order) => <PaymentBadge order={order} />,
+    hideBelow: "md",
   },
   {
     key: "source",
@@ -86,24 +97,26 @@ const COLUMNS: Column<Order>[] = [
     render: (order) => (
       <OptionBadge options={SOURCE_OPTIONS} value={order.source} />
     ),
+    hideBelow: "2xl",
+    className: "whitespace-nowrap",
   },
 ];
 
 function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
+  const [filters, setFilters] = useState<FilterValues>({});
   // The selected order lives in the URL (?order=ORD-1001), so other pages can link
   // straight to it and a refresh keeps it open.
   const [selectedOrderId, setSelectedOrderId] =
     useSearchParamState(ORDER_PARAM);
 
   const visibleOrders = filterOrders(orders, filters);
-  // Kept even when filters hide the row, so unsaved edits in the panel aren't lost.
+  // Looked up in all orders, so the panel stays open even when the filters hide its row.
   const selectedOrder =
     orders.find((order) => order.id === selectedOrderId) ?? null;
 
   // TODO: send to the FastAPI endpoint; for now it only updates the page.
-  function handleDeliveryDateChange(orderId: string, date: string | null) {
+  function handleDeliveryDateChange(orderId: string, date: string) {
     setOrders((current) =>
       current.map((order) =>
         order.id === orderId ? { ...order, expectedDelivery: date } : order,
@@ -148,7 +161,7 @@ function OrdersPage() {
       ]}
       filterValues={filters}
       onFiltersChange={setFilters}
-      // Remount per order so the form starts from that order's values.
+      // Remount per order so the delivery date box starts from that order's date.
       aside={
         selectedOrder ? (
           <OrderSidePanel
@@ -157,10 +170,13 @@ function OrdersPage() {
             customer={CUSTOMERS_BY_ID.get(selectedOrder.customerId) ?? null}
             onDeliveryDateChange={handleDeliveryDateChange}
           />
-        ) : (
-          <EmptySidePanel message="Select an order to see its items and delivery." />
-        )
+        ) : selectedOrderId ? (
+          // A stale or mistyped link, e.g. /orders?order=ORD-9999.
+          <EmptySidePanel message={`Order ${selectedOrderId} wasn't found.`} />
+        ) : null
       }
+      emptyAsideMessage="Select an order to see its items and delivery."
+      onAsideClose={() => setSelectedOrderId(null)}
     >
       <Table
         columns={COLUMNS}
