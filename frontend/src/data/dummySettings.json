@@ -1,0 +1,73 @@
+{
+  "general": {
+    "storeName": "Omnishop",
+    "currency": "USD",
+    "dateFormat": "us",
+    "timeFormat": "12h",
+    "timeZone": "Asia/Amman"
+  },
+  "orders": {
+    "defaultDeliveryFee": 3,
+    "cityFees": [],
+    "freeDeliveryEnabled": false,
+    "freeDeliveryThreshold": 50,
+    "expectedDeliveryDays": 4
+  },
+  "inventory": {
+    "lowStockThreshold": 25,
+    "categories": [
+      { "value": "electronics", "label": "Electronics" },
+      { "value": "clothing", "label": "Clothing" },
+      { "value": "home", "label": "Home" }
+    ]
+  },
+  "channels": {
+    "whatsapp": {
+      "enabled": true,
+      "fields": { "phoneNumberId": "106540352242922", "businessAccountId": "102290129340398" },
+      "secrets": { "accessToken": { "isSet": true, "value": "" }, "appSecret": { "isSet": true, "value": "" } },
+      "verifyToken": "wa-7f3c91d2b8e4"
+    },
+    "instagram": {
+      "enabled": true,
+      "fields": { "accountId": "17841400008460056" },
+      "secrets": { "pageAccessToken": { "isSet": true, "value": "" }, "appSecret": { "isSet": true, "value": "" } },
+      "verifyToken": "ig-2a6d40e19c75"
+    },
+    "facebook": {
+      "enabled": true,
+      "fields": { "pageId": "104328751262714" },
+      "secrets": { "pageAccessToken": { "isSet": true, "value": "" }, "appSecret": { "isSet": true, "value": "" } },
+      "verifyToken": "fb-9b1e57c3a0d8"
+    },
+    "telegram": {
+      "enabled": true,
+      "fields": {},
+      "secrets": { "botToken": { "isSet": true, "value": "" } },
+      "verifyToken": null
+    }
+  },
+  "ai": {
+    "provider": "anthropic",
+    "providers": {
+      "anthropic": { "apiKey": { "isSet": true, "value": "" }, "model": "claude-opus-5-5" },
+      "openai": { "apiKey": { "isSet": false, "value": "" }, "model": "" }
+    }
+  },
+  "notifications": {
+    "handoff": { "enabled": true, "recipients": "everyone" },
+    "draftReview": { "enabled": true, "recipients": "everyone" },
+    "newOrder": { "enabled": true, "recipients": "admins" },
+    "lowStock": { "enabled": true, "recipients": "admins" },
+    "overdueOrder": { "enabled": true, "recipients": "admins" }
+  },
+  "permissions": {
+    "switchAiMode": true,
+    "viewDashboard": false,
+    "viewOrders": true,
+    "manageOrders": true,
+    "viewCustomers": true,
+    "viewProducts": true,
+    "manageProducts": false
+  }
+}
