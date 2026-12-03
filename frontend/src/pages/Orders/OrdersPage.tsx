@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { ORDER_PARAM } from "@/routes/paths";
 import TabularPageLayout, {
   Table,
@@ -93,21 +93,8 @@ function OrdersPage() {
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   // The selected order lives in the URL (?order=ORD-1001), so other pages can link
   // straight to it and a refresh keeps it open.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedOrderId = searchParams.get(ORDER_PARAM);
-
-  function setSelectedOrderId(orderId: string | null) {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (orderId) next.set(ORDER_PARAM, orderId);
-        else next.delete(ORDER_PARAM);
-        return next;
-      },
-      // Picking rows shouldn't fill the back button's history.
-      { replace: true },
-    );
-  }
+  const [selectedOrderId, setSelectedOrderId] =
+    useSearchParamState(ORDER_PARAM);
 
   const visibleOrders = filterOrders(orders, filters);
   // Kept even when filters hide the row, so unsaved edits in the panel aren't lost.
