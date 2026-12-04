@@ -1,6 +1,7 @@
-import { useState } from "react";
-import type { Conversation } from "@/api/conversations";
+import type { Conversation, ConversationStatus } from "@/api/conversations";
+import ButtonGroup from "@/components/ui/ButtonGroup";
 import SearchBar from "@/components/ui/SearchBar";
+import { CONVERSATION_STATUS_OPTIONS } from "@/constants/conversations";
 import { formatRelativeTime, initialsAvatar } from "@/utils/format";
 import InboxItem from "./InboxItem";
 
@@ -8,20 +9,26 @@ interface InboxSectionProps {
   conversations: Conversation[]; // newest activity first
   selectedId: number | null;
   onSelect: (conversationId: number) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+  statusFilter: ConversationStatus | null; // null = all statuses
+  onStatusFilterChange: (status: ConversationStatus | null) => void;
 }
 
 function InboxSection({
   conversations,
   selectedId,
   onSelect,
+  query,
+  onQueryChange,
+  statusFilter,
+  onStatusFilterChange,
 }: InboxSectionProps) {
-  const [query, setQuery] = useState("");
-
   const search = query.trim().toLowerCase();
   const filteredConversations = conversations.filter(
-    ({ customer, title }) =>
-      customer.name.toLowerCase().includes(search) ||
-      title.toLowerCase().includes(search),
+    ({ customer, status }) =>
+      (statusFilter === null || status === statusFilter) &&
+      customer.name.toLowerCase().includes(search),
   );
 
   return (
@@ -37,7 +44,23 @@ function InboxSection({
           className="mt-3"
           value={query}
           placeholder="Search conversations..."
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+        <ButtonGroup
+          size="small"
+          className="mt-3 w-full *:flex-1"
+          buttons={[
+            {
+              label: "All",
+              active: statusFilter === null,
+              onClick: () => onStatusFilterChange(null),
+            },
+            ...CONVERSATION_STATUS_OPTIONS.map(({ value, label }) => ({
+              label,
+              active: statusFilter === value,
+              onClick: () => onStatusFilterChange(value as ConversationStatus),
+            })),
+          ]}
         />
       </header>
 
@@ -50,7 +73,7 @@ function InboxSection({
                 initialsAvatar(conversation.customer.name)
               }
               sender={conversation.customer.name}
-              title={conversation.title}
+              status={conversation.status}
               time={formatRelativeTime(conversation.last_message_at)}
               platform={conversation.platform}
               isSelected={conversation.id === selectedId}

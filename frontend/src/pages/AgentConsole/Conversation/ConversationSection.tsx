@@ -11,16 +11,30 @@ interface ConversationSectionProps {
   // null = nothing selected yet.
   conversation: Conversation | null;
   messages: Message[]; // this conversation's, oldest first
+  draft: string;
+  onDraftChange: (text: string) => void;
   onUpdate: (changes: ConversationUpdate) => void;
   onSend: (text: string) => void;
+  aiDraft: string | null;
+  onSendAiDraft: () => void;
+  onEditAiDraft: () => void;
+  onRegenerateAiDraft: () => void;
+  onDiscardAiDraft: () => void;
 }
 
 // Header and composer keep their height; the chat in between scrolls.
 function ConversationSection({
   conversation,
   messages,
+  draft,
+  onDraftChange,
   onUpdate,
   onSend,
+  aiDraft,
+  onSendAiDraft,
+  onEditAiDraft,
+  onRegenerateAiDraft,
+  onDiscardAiDraft,
 }: ConversationSectionProps) {
   if (!conversation) {
     return (
@@ -34,10 +48,17 @@ function ConversationSection({
     <div className="col-span-2 flex flex-col min-h-0 bg-white rounded-lg shadow overflow-hidden">
       <ConversationHeader conversation={conversation} onUpdate={onUpdate} />
       <ChatBody messages={messages} />
-      {/* Remount per conversation so a half-typed reply doesn't follow you to another chat. */}
       <ConversationComposer
-        key={conversation.id}
+        // ai_mode is kept while the AI is paused, so ai_paused decides first.
+        mode={conversation.ai_paused ? "human" : conversation.ai_mode}
+        text={draft}
+        onTextChange={onDraftChange}
         onSend={onSend}
+        aiDraft={aiDraft}
+        onSendAiDraft={onSendAiDraft}
+        onEditAiDraft={onEditAiDraft}
+        onRegenerateAiDraft={onRegenerateAiDraft}
+        onDiscardAiDraft={onDiscardAiDraft}
       />
     </div>
   );

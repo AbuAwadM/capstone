@@ -9,10 +9,10 @@ function MessageBubble({ message }: { message: Message }) {
   return (
     <div className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}>
       <div
-        className={`max-w-[75%] px-3 py-2 rounded-lg text-sm whitespace-pre-wrap ${
+        className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm whitespace-pre-wrap ${
           isAgent
-            ? "bg-blue-600 text-white"
-            : "bg-white text-gray-900 border border-gray-200"
+            ? "bg-blue-500 text-white rounded-br-sm"
+            : "bg-white text-gray-900 border border-gray-200 rounded-bl-sm"
         }`}
       >
         {message.text}

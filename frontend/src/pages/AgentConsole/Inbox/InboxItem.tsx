@@ -1,14 +1,16 @@
-import type { Platform } from "@/api/conversations";
+import type { ConversationStatus, Platform } from "@/api/conversations";
 import Avatar from "@/components/ui/Avatar";
+import OptionBadge from "@/components/ui/OptionBadge";
 import PlatformBadge from "@/components/ui/PlatformBadge";
+import { CONVERSATION_STATUS_OPTIONS } from "@/constants/conversations";
 
 interface InboxItemProps {
   profilePicture: string;
   sender: string;
   time: string;
   platform: Platform;
-  /** Conversation title, shown under the name. */
-  title?: string;
+  /** Conversation status (open, pending, closed), shown next to the platform. */
+  status?: ConversationStatus;
   isSelected?: boolean;
   /** Without it the item is display-only (e.g. on the Orders panel): no hover, not focusable. */
   onClick?: () => void;
@@ -19,7 +21,7 @@ function InboxItem({
   sender,
   time,
   platform,
-  title,
+  status,
   isSelected = false,
   onClick,
 }: InboxItemProps) {
@@ -29,12 +31,15 @@ function InboxItem({
         <Avatar name={sender} src={profilePicture} />
         <div className="flex min-w-0 flex-col items-start gap-1">
           <span className="text-sm font-medium text-gray-900">{sender}</span>
-          {title && (
-            <span className="w-full truncate text-xs text-gray-500">
-              {title}
-            </span>
-          )}
-          <PlatformBadge platform={platform} />
+          <div className="flex flex-wrap items-center gap-1">
+            <PlatformBadge platform={platform} />
+            {status && (
+              <OptionBadge
+                options={CONVERSATION_STATUS_OPTIONS}
+                value={status}
+              />
+            )}
+          </div>
         </div>
       </div>
       <span className="shrink-0 self-start text-xs text-gray-500">{time}</span>
