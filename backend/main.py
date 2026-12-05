@@ -1,20 +1,25 @@
+import logging
 from contextlib import asynccontextmanager
 
 from core.config import settings
-from db.database import create_tables
+from db.migrate import upgrade_to_head
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Import every module's models so SQLAlchemy knows all tables and
-# relationships (e.g. Conversation.customer -> Customer) before the first query.
-import modules.conversations.models  # noqa: F401
-import modules.customers.models  # noqa: F401
+# Registers every model so SQLAlchemy knows all tables and relationships
+# (e.g. Conversation.customer -> Customer) before the first query.
+import db.models  # noqa: F401
+from modules.auth.router import router as auth_router
 from modules.conversations.router import router as conversations_router
+from modules.conversations.webhooks import router as webhooks_router
+
+logging.basicConfig(level=logging.INFO)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_tables()
+    # Brings the database up to the latest migration (see migrations/).
+    upgrade_to_head()
     yield
 
 
@@ -39,7 +44,9 @@ app.add_middleware(
 
 # All routes live under /api (e.g. /api/conversations), which is what the
 # Vite dev server proxies to this backend.
+app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(conversations_router, prefix=settings.API_PREFIX)
+app.include_router(webhooks_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health", include_in_schema=False)

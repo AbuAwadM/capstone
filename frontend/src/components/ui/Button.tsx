@@ -4,6 +4,7 @@ interface ButtonProps {
   color?: "primary" | "secondary" | "success" | "danger" | "clear" | "black";
   onClick?: () => void;
   type?: "button" | "submit" | "reset";
+  disabled?: boolean;
   className?: string;
 }
 
@@ -28,13 +29,15 @@ function Button({
   color = "primary",
   onClick,
   type,
+  disabled,
   className = "",
 }: ButtonProps) {
   return (
     <button
-      className={`${sizeClasses[size]} ${colorClasses[color]} inline-flex items-center justify-center whitespace-nowrap border border-gray-300 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${className}`}
+      className={`${sizeClasses[size]} ${colorClasses[color]} inline-flex items-center justify-center whitespace-nowrap border border-gray-300 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
       onClick={onClick}
       type={type}
+      disabled={disabled}
     >
       {children}
     </button>

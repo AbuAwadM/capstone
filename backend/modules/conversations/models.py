@@ -1,19 +1,13 @@
-from datetime import UTC, datetime
-
-from db.database import Base
+from db.base import Base, utc_now
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 class Conversation(Base):
     __tablename__ = "conversations"
 
     id = Column(Integer, primary_key=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
     title = Column(String(200), nullable=False)
     # The allowed values for these string columns are listed in schemas.py.
     platform = Column(String(20), nullable=False)
@@ -37,9 +31,23 @@ class Message(Base):
     __tablename__ = "messages"
 
     id = Column(Integer, primary_key=True)
-    conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=False)
-    sender = Column(String(20), nullable=False)  # "customer" or "agent"
+    conversation_id = Column(
+        Integer, ForeignKey("conversations.id"), nullable=False, index=True
+    )
+    # "customer", "agent" (a person) or "ai" (an AI agent).
+    sender = Column(String(20), nullable=False)
     text = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
+    # Delivery: "received" for customer messages; replies go "pending" -> "sent"
+    # or "failed" (with the reason in `error`).
+    status = Column(String(20), nullable=False, default="received")
+    error = Column(String(500), nullable=True)
+    # The message's ID on its platform, prefixed by the channel adapter so it's
+    # unique across platforms. A webhook delivered twice is stored once.
+    external_id = Column(String(200), nullable=True, unique=True)
+    # The human agent who wrote it; empty for customer and AI messages.
+    author_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
     conversation = relationship("Conversation", back_populates="messages")
+    author = relationship("User")

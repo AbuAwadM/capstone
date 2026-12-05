@@ -63,6 +63,11 @@ jobs:
       BACKEND_URL: ${{ vars.BACKEND_URL }}
       COMMIT_SHA: ${{ github.sha }}
     steps:
+      # Only for .github/scripts; Render builds from GitHub itself.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       # Deploys this exact commit (not "latest on main") and waits for the result.
       - name: Trigger Render deploy
         id: trigger
@@ -98,11 +103,12 @@ jobs:
           done
           echo "::error::Timed out waiting for Render deploy"; exit 1
 
-      # /api/conversations also proves the service can reach Neon.
+      # A login with a made-up account reads the users table: 401 proves the
+      # service reaches Neon and is migrated (a database error would be a 500).
       - name: Smoke test
         run: |
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 60 "${BACKEND_URL}/health"
-          curl -fsS --retry 5 --retry-delay 6 --retry-all-errors --max-time 60 "${BACKEND_URL}/api/conversations" > /dev/null
+          .github/scripts/expect-login-401.sh "${BACKEND_URL}"
           echo "Backend is healthy and connected to the database."
 
   deploy-frontend:
@@ -156,5 +162,5 @@ jobs:
       - name: Smoke test
         run: |
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${FRONTEND_URL}/" > /dev/null
-          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 60 "${FRONTEND_URL}/api/conversations" > /dev/null
+          .github/scripts/expect-login-401.sh "${FRONTEND_URL}"
           echo "Frontend is live and reaching the backend through /api."

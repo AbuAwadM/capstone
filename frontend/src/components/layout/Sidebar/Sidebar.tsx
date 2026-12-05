@@ -1,10 +1,10 @@
 import { Store } from "lucide-react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink } from "react-router";
 import { navLinks } from "../../../constants/navLinks";
-import { PATHS } from "../../../routes/paths";
+import { useAuth } from "@/hooks/useAuth";
 
 function Sidebar() {
-  const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
   return (
     <aside className="flex flex-col w-64 bg-white border-r border-gray-200 p-4">
@@ -34,10 +34,16 @@ function Sidebar() {
         ))}
       </ul>
 
+      {user && (
+        <p className="px-3 pb-2 text-sm text-gray-500 truncate" title={user.email}>
+          {user.name}
+        </p>
+      )}
+      {/* Logging out sends ProtectedRoute's pages to the login page. */}
       <button
         type="button"
         className="px-3 py-2 text-lg text-left text-gray-600 rounded-lg transition-colors hover:bg-gray-100 hover:text-gray-900"
-        onClick={() => navigate(PATHS.login)}
+        onClick={logout}
       >
         Log out
       </button>

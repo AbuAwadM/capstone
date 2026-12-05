@@ -12,7 +12,8 @@ interface AiDraftCardProps {
   onSend: () => void;
   /** Moves the draft into the reply box so the agent can change it before sending. */
   onEdit: () => void;
-  onRegenerate: () => void;
+  /** Without it there's no Regenerate button. */
+  onRegenerate?: () => void;
   onDiscard: () => void;
 }
 
@@ -43,10 +44,12 @@ function AiDraftCard({
           <Pencil size={14} aria-hidden />
           Edit
         </Button>
-        <Button color="clear" className="bg-white" onClick={onRegenerate}>
-          <RefreshCw size={14} aria-hidden />
-          Regenerate
-        </Button>
+        {onRegenerate && (
+          <Button color="clear" className="bg-white" onClick={onRegenerate}>
+            <RefreshCw size={14} aria-hidden />
+            Regenerate
+          </Button>
+        )}
         <Button
           color="clear"
           className="ml-auto bg-white text-red-600 hover:bg-red-50"

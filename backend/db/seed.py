@@ -4,16 +4,27 @@ Run from the backend folder:  python -m db.seed
 - If there are no conversations yet, it creates the samples below.
 - Any sample conversation that has no messages gets its sample chat,
   so a database seeded before messages existed is filled in too.
+- With DEBUG=True and a database on this machine (local development and CI)
+  it also creates the login admin@omnishop.local / omnishop. Never on Neon:
+  create real users there with modules/auth/cli.py.
 Running it again changes nothing.
 """
 
 from datetime import UTC, datetime, timedelta
 
-import modules.customers.models  # noqa: F401  (registers Customer for relationships)
+import db.models  # noqa: F401  (registers every model for relationships)
+from core.config import settings
+from modules.auth.service import create_user, get_user_by_email
 from modules.conversations.models import Conversation, Message
 from modules.customers.models import Customer, CustomerIdentity
 
-from db.database import SessionLocal, create_tables
+from sqlalchemy.engine import make_url
+
+from db.database import SessionLocal, normalize_url
+from db.migrate import upgrade_to_head
+
+DEV_ADMIN_EMAIL = "admin@omnishop.local"
+DEV_ADMIN_PASSWORD = "omnishop"
 
 # (name, initials, platform, title, minutes since last message)
 SAMPLES = [
@@ -115,6 +126,7 @@ def seed_messages(db) -> None:
                 Message(
                     sender=sender,
                     text=text,
+                    status="received" if sender == "customer" else "sent",
                     created_at=last - timedelta(minutes=minutes_before_last),
                 )
             )
@@ -122,8 +134,31 @@ def seed_messages(db) -> None:
     print(f"Seeded messages for {filled} conversations.")
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_local_database() -> bool:
+    return make_url(normalize_url(settings.DATABASE_URL)).host in LOCAL_HOSTS
+
+
+def seed_dev_admin(db) -> None:
+    """A known login for local development and CI.
+
+    Needs DEBUG=True *and* a database on this machine: seeding Neon from a
+    laptop reads the local .env (DEBUG=True), and must not create a login
+    with a public password in production.
+    """
+    if not settings.DEBUG or not is_local_database():
+        return
+    if get_user_by_email(db, DEV_ADMIN_EMAIL) is None:
+        create_user(
+            db, email=DEV_ADMIN_EMAIL, name="Admin", password=DEV_ADMIN_PASSWORD, role="admin"
+        )
+        print(f"Created the development login {DEV_ADMIN_EMAIL} / {DEV_ADMIN_PASSWORD}.")
+
+
 def seed() -> None:
-    create_tables()
+    upgrade_to_head()
     db = SessionLocal()
     try:
         if db.query(Conversation).first() is None:
@@ -133,6 +168,7 @@ def seed() -> None:
             print("Database already has conversations; skipping them.")
         seed_messages(db)
         db.commit()
+        seed_dev_admin(db)
     finally:
         db.close()
 

@@ -1,36 +1,46 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
-import Button from "../../components/ui/Button";
-import users from "../../data/users.json";
-import { PATHS } from "../../routes/paths";
+import { Navigate, useLocation, type Location } from "react-router";
+import { ApiError, describeError } from "@/api/client";
+import Button from "@/components/ui/Button";
+import { useAuth } from "@/hooks/useAuth";
+import { PATHS } from "@/routes/paths";
 
 const inputClassName =
   "mt-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-const validateForm = (username: string, password: string): boolean => {
-  if (!username || !password) {
-    alert(
-      "Please fill in all fields. \n Username: admin \n Password: omnishop ",
-    );
-    return false;
-  }
-  return true;
-};
-
 function LoginPage() {
-  const [username, setUsername] = useState("");
+  const { status, login } = useAuth();
+  const location = useLocation();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleLogin = (event: React.SubmitEvent<HTMLFormElement>) => {
+  // ProtectedRoute sends the page you tried to open, so you land there after logging in.
+  const from = (location.state as { from?: Location } | null)?.from;
+  if (status === "authenticated") {
+    return <Navigate to={from ? `${from.pathname}${from.search}` : PATHS.dashboard} replace />;
+  }
+
+  async function handleLogin(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!validateForm(username, password)) return;
-    if (!users.some((user) => user.username === username)) {
-      alert("User not found.");
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
       return;
     }
-    navigate(PATHS.dashboard);
-  };
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await login(email.trim(), password);
+    } catch (loginError) {
+      setError(
+        loginError instanceof ApiError && loginError.status === 401
+          ? "Wrong email or password."
+          : describeError(loginError, "Couldn't log in. Try again."),
+      );
+      setIsSubmitting(false);
+    }
+  }
 
   return (
     <div className="flex justify-center items-center h-screen bg-gray-50">
@@ -39,14 +49,15 @@ function LoginPage() {
           <h1 className="text-4xl font-bold text-gray-900 my-2">Omnishop</h1>
           <p className="text-gray-600">Log in to your account</p>
         </div>
-        <form onSubmit={handleLogin} className="space-y-4">
+        <form onSubmit={handleLogin} className="space-y-4" noValidate>
           <div className="flex flex-col">
-            <label htmlFor="username">Username</label>
+            <label htmlFor="email">Email</label>
             <input
-              type="text"
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              type="email"
+              id="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className={inputClassName}
             />
           </div>
@@ -55,13 +66,19 @@ function LoginPage() {
             <input
               type="password"
               id="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClassName}
             />
           </div>
-          <Button type="submit" className="w-full">
-            Login
+          {error && (
+            <p role="alert" className="text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="w-full" disabled={isSubmitting}>
+            {isSubmitting ? "Logging in..." : "Login"}
           </Button>
         </form>
       </div>

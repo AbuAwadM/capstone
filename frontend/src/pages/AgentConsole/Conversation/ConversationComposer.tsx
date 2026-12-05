@@ -15,7 +15,7 @@ interface ConversationComposerProps {
   aiDraft: string | null;
   onSendAiDraft: () => void;
   onEditAiDraft: () => void;
-  onRegenerateAiDraft: () => void;
+  onRegenerateAiDraft?: () => void;
   onDiscardAiDraft: () => void;
 }
 

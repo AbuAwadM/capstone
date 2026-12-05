@@ -65,6 +65,9 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://omnishop:omnishop@localhost:5432/omnishop
       ALLOWED_ORIGINS: http://localhost:5173
+      SECRET_KEY: ci-only-secret-key-not-used-anywhere-else
+      # Lets the seed script create the development login used by the smoke test.
+      DEBUG: "True"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,26 +84,23 @@ jobs:
       # Python 3.12 comes from backend/.python-version.
       - run: uv sync --locked
 
+      # Tests run in their own schema (see tests/conftest.py), including a
+      # check that the models and migrations agree.
       - name: Run tests
-        run: |
-          set +e
-          uv run pytest
-          code=$?
-          # Exit code 5 = no tests collected (test files are still empty).
-          if [ "$code" -eq 5 ]; then
-            echo "::warning::No backend tests were collected."
-            exit 0
-          fi
-          exit "$code"
+        run: uv run pytest
 
-      # Exercises startup (create_tables), the seed script and a real
-      # request through SQLAlchemy against Postgres 17.
+      # Exercises the migrations on startup, the seed script, login and a
+      # real request through SQLAlchemy against Postgres 17.
       - name: Smoke test API against Postgres
         run: |
           uv run python -m db.seed
           uv run uvicorn main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
-          curl -fsS http://127.0.0.1:8000/api/conversations \
+          token=$(curl -fsS -X POST http://127.0.0.1:8000/api/auth/login \
+            -H "Content-Type: application/json" \
+            -d '{"email": "admin@omnishop.local", "password": "omnishop"}' \
+            | jq -r .access_token)
+          curl -fsS http://127.0.0.1:8000/api/conversations -H "Authorization: Bearer $token" \
             | uv run python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == 8, d; print(f'OK: {len(d)} conversations')"
 
       - name: Show server log on failure

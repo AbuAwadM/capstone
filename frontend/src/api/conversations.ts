@@ -1,4 +1,5 @@
 // Types mirror backend/modules/conversations/schemas.py.
+import { apiFetch } from "./client";
 
 export type Platform = "whatsapp" | "instagram" | "facebook" | "telegram";
 export type ConversationStatus = "open" | "pending" | "closed";
@@ -21,7 +22,12 @@ export interface Conversation {
   customer: CustomerSummary;
 }
 
-export type Sender = "customer" | "agent";
+// "agent" is a person replying in the Agent Console, "ai" an AI agent.
+export type Sender = "customer" | "agent" | "ai";
+
+// Customer messages are "received". Replies start "pending" and become "sent"
+// once the platform accepts them, or "failed" with the reason in `error`.
+export type MessageStatus = "received" | "pending" | "sent" | "failed";
 
 export interface Message {
   id: number;
@@ -29,6 +35,8 @@ export interface Message {
   sender: Sender;
   text: string;
   created_at: string; // ISO date
+  status: MessageStatus;
+  error: string | null;
 }
 
 /** An open conversation: the inbox row plus its messages, oldest first (ConversationDetail). */
@@ -41,21 +49,28 @@ export type ConversationUpdate = Partial<
   Pick<Conversation, "title" | "status" | "ai_mode" | "ai_paused">
 >;
 
-// Relative URL: in dev, Vite proxies /api to the backend (see vite.config.ts).
-const BASE_URL = "/api/conversations";
-
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal });
-  if (!response.ok) {
-    throw new Error(`Request failed: ${response.status} ${response.statusText}`);
-  }
-  return response.json() as Promise<T>;
-}
+const BASE_PATH = "/conversations";
 
 export function fetchConversations(signal?: AbortSignal) {
-  return getJson<Conversation[]>(BASE_URL, signal);
+  return apiFetch<Conversation[]>(BASE_PATH, { signal });
 }
 
 export function fetchConversation(id: number, signal?: AbortSignal) {
-  return getJson<ConversationDetail>(`${BASE_URL}/${id}`, signal);
+  return apiFetch<ConversationDetail>(`${BASE_PATH}/${id}`, { signal });
+}
+
+/** PATCH: only the fields in `changes` are updated. Returns the saved conversation. */
+export function updateConversation(id: number, changes: ConversationUpdate) {
+  return apiFetch<Conversation>(`${BASE_PATH}/${id}`, { method: "PATCH", body: changes });
+}
+
+/**
+ * Reply on the conversation's platform. The reply is always saved; if the platform
+ * refused it, it comes back with status "failed" and the reason in `error`.
+ */
+export function sendMessage(conversationId: number, text: string) {
+  return apiFetch<Message>(`${BASE_PATH}/${conversationId}/messages`, {
+    method: "POST",
+    body: { text },
+  });
 }

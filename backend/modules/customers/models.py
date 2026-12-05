@@ -1,12 +1,6 @@
-from datetime import UTC, datetime
-
-from db.database import Base
+from db.base import Base, utc_now
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import relationship
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 class Customer(Base):
@@ -30,7 +24,8 @@ class CustomerIdentity(Base):
     """Who the customer is on one messaging platform.
 
     One customer can message us from several platforms, so each platform
-    account gets its own row. Webhooks use it to find the customer.
+    account gets its own row. Webhooks use it to find the customer, and
+    replies use platform_user_id as the address to send to.
     """
 
     __tablename__ = "customer_identities"

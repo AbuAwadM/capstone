@@ -1,32 +1,31 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "OmniShop API: FastAPI backend for the OmniShop dashboard."
 authors = [
     { name = "Mohammad Abu Awad", email = "147884198+AbuAwadM@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.162.4",
+    "httpx>=0.28.1",
     "psycopg[binary]>=3.3.9",
+    "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.0",
+    "pyjwt>=2.15.1",
     "sqlalchemy>=2.0",
 ]
 
-[project.scripts]
-backend = "backend:main"
-
 [tool.uv]
+# An application, not a package: nothing is built or installed from it.
 package = false
-# This project is not a Python package.
-
-[build-system]
-requires = ["uv_build>=0.13.8,<0.14.0"]
-build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
 ]
 
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

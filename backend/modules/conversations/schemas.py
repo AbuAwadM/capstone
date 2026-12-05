@@ -9,7 +9,11 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 Platform = Literal["whatsapp", "instagram", "facebook", "telegram"]
 ConversationStatus = Literal["open", "pending", "closed"]
 AIMode = Literal["review_first", "auto_send"]
-Sender = Literal["customer", "agent"]
+# "agent" is a person replying in the Agent Console, "ai" an AI agent.
+Sender = Literal["customer", "agent", "ai"]
+# Customer messages are "received". Replies start "pending" and become "sent"
+# once the platform accepts them, or "failed" (the reason is in `error`).
+MessageStatus = Literal["received", "pending", "sent", "failed"]
 
 # Times are always stored in UTC. Postgres returns them timezone-aware,
 # but if one ever comes back "naive" (no timezone), mark it as UTC so the
@@ -36,7 +40,9 @@ class MessageCreate(BaseModel):
     are always from the agent, and the server sets it.
     """
 
-    text: str = Field(min_length=1)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=10_000)
 
 
 class MessageOut(ORMModel):
@@ -45,6 +51,8 @@ class MessageOut(ORMModel):
     sender: Sender
     text: str
     created_at: UTCDateTime
+    status: MessageStatus
+    error: str | None = None
 
 
 # ---------- Conversations ----------
