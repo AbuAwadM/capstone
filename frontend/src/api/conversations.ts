@@ -31,6 +31,11 @@ export interface Message {
   created_at: string; // ISO date
 }
 
+/** An open conversation: the inbox row plus its messages, oldest first (ConversationDetail). */
+export interface ConversationDetail extends Conversation {
+  messages: Message[];
+}
+
 /** Changes from the conversation header; only what changed is sent (ConversationUpdate). */
 export type ConversationUpdate = Partial<
   Pick<Conversation, "title" | "status" | "ai_mode" | "ai_paused">
@@ -49,4 +54,8 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export function fetchConversations(signal?: AbortSignal) {
   return getJson<Conversation[]>(BASE_URL, signal);
+}
+
+export function fetchConversation(id: number, signal?: AbortSignal) {
+  return getJson<ConversationDetail>(`${BASE_URL}/${id}`, signal);
 }

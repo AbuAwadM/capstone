@@ -72,8 +72,6 @@ function ConversationComposer({
     }
   }
 
-  aiDraft =
-    "Great news — the Linen Wrap Dress in M is available. Your order comes to $93.00 incl. delivery, arriving Saturday 23 Nov between 10 AM and 2 PM at Hamra St. 41. Shall I confirm it?";
 
   return (
     <div className="shrink-0 border-t border-gray-200 px-4 py-3">

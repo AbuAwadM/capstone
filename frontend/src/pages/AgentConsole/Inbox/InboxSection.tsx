@@ -7,6 +7,8 @@ import InboxItem from "./InboxItem";
 
 interface InboxSectionProps {
   conversations: Conversation[]; // newest activity first
+  isLoading: boolean;
+  error: string | null;
   selectedId: number | null;
   onSelect: (conversationId: number) => void;
   query: string;
@@ -17,6 +19,8 @@ interface InboxSectionProps {
 
 function InboxSection({
   conversations,
+  isLoading,
+  error,
   selectedId,
   onSelect,
   query,
@@ -81,7 +85,13 @@ function InboxSection({
             />
           </li>
         ))}
-        {filteredConversations.length === 0 && (
+        {isLoading && (
+          <li className="p-2 text-sm text-gray-500">Loading conversations...</li>
+        )}
+        {!isLoading && error && (
+          <li className="p-2 text-sm text-red-600">{error}</li>
+        )}
+        {!isLoading && !error && filteredConversations.length === 0 && (
           <li className="p-2 text-sm text-gray-500">No conversations found</li>
         )}
       </ul>

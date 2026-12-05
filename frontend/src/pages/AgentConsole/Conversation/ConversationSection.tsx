@@ -10,7 +10,8 @@ import ChatBody from "./ChatBody";
 interface ConversationSectionProps {
   // null = nothing selected yet.
   conversation: Conversation | null;
-  messages: Message[]; // this conversation's, oldest first
+  messages: Message[] | undefined; // this conversation's, oldest first; undefined = loading
+  messagesError: string | null;
   draft: string;
   onDraftChange: (text: string) => void;
   onUpdate: (changes: ConversationUpdate) => void;
@@ -26,6 +27,7 @@ interface ConversationSectionProps {
 function ConversationSection({
   conversation,
   messages,
+  messagesError,
   draft,
   onDraftChange,
   onUpdate,
@@ -47,7 +49,7 @@ function ConversationSection({
   return (
     <div className="col-span-2 flex flex-col min-h-0 bg-white rounded-lg shadow overflow-hidden">
       <ConversationHeader conversation={conversation} onUpdate={onUpdate} />
-      <ChatBody messages={messages} />
+      <ChatBody messages={messages} error={messagesError} />
       <ConversationComposer
         // ai_mode is kept while the AI is paused, so ai_paused decides first.
         mode={conversation.ai_paused ? "human" : conversation.ai_mode}
