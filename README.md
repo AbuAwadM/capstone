@@ -45,7 +45,7 @@ capstone/
 │   └── tests/
 ├── docker-compose.yml   local Postgres 17
 ├── render.yaml          Render Blueprint for the backend
-└── .github/             ci.yml, deploy.yml, dependabot.yml
+└── .github/             ci.yml, deploy.yml
 ```
 
 ## Running locally
@@ -119,7 +119,6 @@ Everything deploys through GitHub Actions. Vercel's Git deploys and Render's aut
 | Open a pull request | **CI** (`ci.yml`): frontend lint and build; backend `uv sync --locked`, pytest, and a smoke test against a real Postgres 17 that seeds data and expects 8 conversations |
 | Merge to `main` | **Deploy** (`deploy.yml`): CI first, then **only the apps that changed**, backend (Render) before frontend (Vercel), then checks against the live site |
 | Want to redeploy with no code change | **Actions → Deploy → Run workflow** (deploys both) |
-| Wait a month | Dependabot opens update PRs. Merge them when CI is green |
 
 Everyday flow:
 ```bash
@@ -148,7 +147,7 @@ If you add a new backend environment variable, add it in Render yourself and lis
 
 ## Decisions and gotchas
 
-- **Created with** `npm create vite@latest frontend` (React → TypeScript → ESLint). The install failed with `ERESOLVE` because the template pins TypeScript 7, which `typescript-eslint` 8 doesn't support. TypeScript is pinned to `~6.0.3`, and Dependabot is set to skip TypeScript 7 and `@types/node` 26 for now.
+- **Created with** `npm create vite@latest frontend` (React → TypeScript → ESLint). The install failed with `ERESOLVE` because the template pins TypeScript 7, which `typescript-eslint` 8 doesn't support. TypeScript is pinned to `~6.0.3`, and `@types/node` stays on the Node 24 major version, so don't upgrade either to a new major version yet.
 - **Styling:** Bootstrap was tried and removed. The app uses Tailwind CSS v4 through `@tailwindcss/vite`. shadcn/ui was discussed but isn't installed.
 - **One `.gitignore` per app** (`frontend/`, `backend/`), plus a root one for shared entries such as `.vercel`.
 - **Same origin in production:** the browser only talks to Vercel, and `vercel.json` forwards `/api/*` to Render, so the frontend's relative `/api` calls work unchanged.
