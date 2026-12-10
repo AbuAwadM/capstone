@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
 )
@@ -64,6 +65,14 @@ class Product(Base):
 
     # Relationships let you write `product.category`.
     category = relationship("Category", back_populates="products")
+    # The uploaded image, if any. Its own table so listing products never loads the bytes.
+    image = relationship(
+        "ProductImage",
+        back_populates="product",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     # orders = relationship("OrderItem", back_populates="product")
 
     def stock_status(self, low_stock_threshold: int) -> str:
@@ -73,3 +82,23 @@ class Product(Base):
         if self.stock_quantity <= low_stock_threshold:
             return "low-stock"
         return "active"
+
+
+class ProductImage(Base):
+    """A product's uploaded image, stored in the database.
+
+    Render's free plan wipes files saved on the server at every deploy, so the
+    bytes live here instead. Served by GET /api/products/{id}/image.
+    """
+
+    __tablename__ = "product_images"
+
+    # One image per product: the product's id is also this row's id.
+    product_id = Column(
+        Integer, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type = Column(String(50), nullable=False)
+    data = Column(LargeBinary, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    product = relationship("Product", back_populates="image")

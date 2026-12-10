@@ -1,7 +1,14 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from modules.products.models import Product
 
@@ -28,6 +35,22 @@ class ORMModel(BaseModel):
 class CategoryOut(ORMModel):
     id: int
     name: str
+
+
+class CategoryWithCount(CategoryOut):
+    """A row in Settings → Inventory: the category and how many products are in it."""
+
+    product_count: int
+
+
+# Spaces around the name are dropped, so " Home " and "Home" are the same category.
+CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class CategoryCreate(BaseModel):
+    """Body of POST /api/categories (the "Add" button) and PATCH (renaming)."""
+
+    name: CategoryName
 
 
 # ---------- Products ----------
@@ -65,6 +88,15 @@ class ProductUpdate(BaseModel):
     category_id: int | None = None
     visible_to_ai: bool | None = None
     stock_quantity: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def required_fields_not_null(self) -> "ProductUpdate":
+        """Leaving a field out keeps it; sending null is only allowed for optional ones."""
+        required = ("name", "price", "category_id", "visible_to_ai", "stock_quantity")
+        cleared = [f for f in required if f in self.model_fields_set and getattr(self, f) is None]
+        if cleared:
+            raise ValueError(f"These fields can't be empty: {', '.join(cleared)}")
+        return self
 
 
 class ProductOut(ORMModel):

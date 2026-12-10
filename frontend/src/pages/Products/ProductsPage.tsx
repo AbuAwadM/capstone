@@ -13,7 +13,8 @@ import { getProductColumns } from "./columns";
 import { AI_VISIBILITY_OPTIONS, AVAILABILITY_OPTIONS } from "./constants";
 import { EMPTY_FILTERS, filterProducts, getStockStatus } from "./utils";
 
-import { fetchProducts, type ProductOut } from "@/api/products";
+import { fetchCategories } from "@/api/categories";
+import { fetchProducts, updateProduct, type ProductOut } from "@/api/products";
 
 /** The backend's product (snake_case, nested category) in the shape this page uses. */
 function toProduct(product: ProductOut): Product {
@@ -21,6 +22,7 @@ function toProduct(product: ProductOut): Product {
     id: String(product.id),
     name: product.name,
     sku: product.sku,
+    description: product.description,
     price: product.price,
     stock: product.stock_quantity,
     visibleToAi: product.visible_to_ai,
@@ -29,19 +31,9 @@ function toProduct(product: ProductOut): Product {
   };
 }
 
-/** One option per category the products are in, sorted by name. */
-function toCategoryOptions(products: ProductOut[]): DropDownOption[] {
-  const byId = new Map(
-    products.map((p) => [String(p.category.id), p.category.name]),
-  );
-  return [...byId]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-}
-
 function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
-  // The categories the products are in: for the filter, the Category column and the form.
+  // Every category (empty ones too): for the filter, the Category column and the form.
   const [categoryOptions, setCategoryOptions] = useState<DropDownOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -51,14 +43,16 @@ function ProductsPage() {
     null,
   );
 
-  // GET /api/products once on load. Aborting on unmount stops a late
+  // GET /api/products and /api/categories once on load. Aborting on unmount stops a late
   // response from updating a page that's gone (and StrictMode's double run).
   useEffect(() => {
     const controller = new AbortController();
-    fetchProducts(controller.signal)
-      .then((data) => {
-        setProducts(data.map(toProduct));
-        setCategoryOptions(toCategoryOptions(data));
+    Promise.all([fetchProducts(controller.signal), fetchCategories(controller.signal)])
+      .then(([productData, categories]) => {
+        setProducts(productData.map(toProduct));
+        setCategoryOptions(
+          categories.map((c) => ({ value: String(c.id), label: c.name })),
+        );
         setLoadError(null);
       })
       .catch((error: unknown) => {
@@ -79,13 +73,48 @@ function ProductsPage() {
     products.find((product) => product.id === selectedProductId) ?? null;
   const maxStock = Math.max(0, ...products.map((product) => product.stock));
 
-  function handleToggleVisibleToAi(id: string, visible: boolean) {
-    // TODO: persist through the FastAPI endpoint.
+  // Show the new product at the top of the table and select it.
+  function handleCreated(created: ProductOut) {
+    const product = toProduct(created);
+    setProducts((current) => [product, ...current]);
+    setSelectedProductId(product.id);
+  }
+
+  // Drop the deleted product's row and close the side panel.
+  function handleDeleted(id: string) {
+    setProducts((current) => current.filter((product) => product.id !== id));
+    setSelectedProductId(null);
+  }
+
+  // Swap in the product as the backend saved it.
+  function handleUpdated(updated: ProductOut) {
+    const saved = toProduct(updated);
+    setProducts((current) =>
+      current.map((product) => (product.id === saved.id ? saved : product)),
+    );
+  }
+
+  function setVisibleToAi(id: string, visible: boolean) {
     setProducts((current) =>
       current.map((product) =>
         product.id === id ? { ...product, visibleToAi: visible } : product,
       ),
     );
+  }
+
+  // Flip the switch right away, then save; if saving fails, flip it back.
+  async function handleToggleVisibleToAi(id: string, visible: boolean) {
+    setVisibleToAi(id, visible);
+    try {
+      handleUpdated(await updateProduct(Number(id), { visible_to_ai: visible }));
+    } catch (error) {
+      setVisibleToAi(id, !visible);
+      window.alert(
+        `Could not save "Visible to AI": ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+    }
   }
 
   // Worked out from the products themselves, so they always match the table.
@@ -142,6 +171,9 @@ function ProductsPage() {
             key={selectedProduct?.id ?? NEW_ROW_ID}
             product={selectedProduct}
             categoryOptions={categoryOptions}
+            onCreated={handleCreated}
+            onUpdated={handleUpdated}
+            onDeleted={handleDeleted}
           />
         ) : (
           <EmptySidePanel message="Select a product to see its details and stock, or add a new one." />

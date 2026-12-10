@@ -10,6 +10,7 @@ from db.database import create_tables
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from modules.conversations.router import router as conversations_router
+from modules.products.categories_router import router as categories_router
 from modules.products.router import router as products_router
 
 
@@ -42,6 +43,7 @@ app.add_middleware(
 # Vite dev server proxies to this backend.
 app.include_router(conversations_router, prefix=settings.API_PREFIX)
 app.include_router(products_router, prefix=settings.API_PREFIX)
+app.include_router(categories_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health", include_in_schema=False)
