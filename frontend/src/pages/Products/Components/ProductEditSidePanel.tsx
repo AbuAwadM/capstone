@@ -1,16 +1,26 @@
 import { useState } from "react";
+import {
+  createProduct,
+  deleteProduct,
+  deleteProductImage,
+  IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  updateProduct,
+  uploadProductImage,
+  type ProductOut,
+} from "@/api/products";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import DropDown from "@/components/ui/DropDown";
+import DropDown, { type DropDownOption } from "@/components/ui/DropDown";
 import FormField, { inputClassName } from "@/components/ui/FormField";
 import ImageUpload from "@/components/ui/ImageUpload";
 import type { Product } from "@/types/product";
-import { CATEGORY_OPTIONS } from "../constants";
 
 interface ProductFormValues {
-  image: File | null; // send to the FastAPI upload endpoint when saving
+  image: File | null; // a newly picked image, uploaded on save
+  imageRemoved: boolean; // the remove button was clicked: clear the image on save
   name: string;
-  price: string; // kept as text while typing; convert to a number on save
+  price: string; // kept as text while typing; convert to a whole number on save
   stock: string; // same — convert to a whole number on save
   sku: string;
   category: string;
@@ -19,6 +29,7 @@ interface ProductFormValues {
 
 const EMPTY_FORM: ProductFormValues = {
   image: null,
+  imageRemoved: false,
   name: "",
   price: "",
   stock: "",
@@ -27,7 +38,6 @@ const EMPTY_FORM: ProductFormValues = {
   aiDescription: "",
 };
 
-// Fields the table doesn't have yet (SKU, AI description) start empty until the API provides them.
 function toFormValues(product: Product | null): ProductFormValues {
   if (!product) return EMPTY_FORM;
   return {
@@ -35,40 +45,137 @@ function toFormValues(product: Product | null): ProductFormValues {
     name: product.name,
     price: String(product.price),
     stock: String(product.stock),
+    sku: product.sku ?? "",
     category: product.category,
+    aiDescription: product.description ?? "",
   };
 }
 
 interface ProductEditSidePanelProps {
   // null = creating a new product.
   product: Product | null;
+  // The categories the category dropdown offers.
+  categoryOptions: DropDownOption[];
+  // Called with the product the backend created, so the page can add it to the table.
+  onCreated: (product: ProductOut) => void;
+  // Called with the product as the backend saved it, so the page can update its row.
+  onUpdated: (product: ProductOut) => void;
+  // Called once the backend has deleted the product, so the page can drop its row.
+  onDeleted: (id: string) => void;
 }
 
-function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
+function ProductEditSidePanel({
+  product,
+  categoryOptions,
+  onCreated,
+  onUpdated,
+  onDeleted,
+}: ProductEditSidePanelProps) {
   const initialForm = toFormValues(product);
   const [form, setForm] = useState<ProductFormValues>(initialForm);
   // Bumped on reset so ImageUpload remounts and drops its preview.
   const [resetCount, setResetCount] = useState(0);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  function updateField<K extends keyof ProductFormValues>(field: K, value: ProductFormValues[K]) {
+  function updateField<K extends keyof ProductFormValues>(
+    field: K,
+    value: ProductFormValues[K],
+  ) {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    // TODO: send to the FastAPI endpoint.
-    console.log("Save product", { id: product?.id, ...form, price: Number(form.price), stock: Number(form.stock) });
+    if (!form.category) {
+      setSaveError("Choose a category.");
+      return;
+    }
+    // Checked here too, so a bad image doesn't fail after the product is already saved.
+    if (form.image && !IMAGE_TYPES.includes(form.image.type)) {
+      setSaveError("The image must be a JPEG, PNG, WebP or GIF.");
+      return;
+    }
+    if (form.image && form.image.size > MAX_IMAGE_BYTES) {
+      setSaveError("The image must be 2 MB or smaller.");
+      return;
+    }
+    // The form's fields in the backend's shape. Empty SKU / description clear them.
+    const fields = {
+      sku: form.sku.trim() || null,
+      name: form.name.trim(),
+      description: form.aiDescription.trim() || null,
+      price: Number(form.price),
+      category_id: Number(form.category),
+      stock_quantity: Number(form.stock),
+    };
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      if (product) {
+        // "Visible to AI" isn't in this form, so it's left as it is.
+        const id = Number(product.id);
+        // Shown in the table right away, even if the image step below fails.
+        onUpdated(await updateProduct(id, fields));
+        if (form.image) {
+          onUpdated(await uploadProductImage(id, form.image));
+        } else if (form.imageRemoved && product.imageUrl) {
+          onUpdated(await deleteProductImage(id));
+        }
+        // Saved: a second Save shouldn't upload or remove it again.
+        setForm((current) => ({ ...current, image: null, imageRemoved: false }));
+      } else {
+        const created = await createProduct({
+          ...fields,
+          image_url: null, // set by the upload below
+          visible_to_ai: true,
+        });
+        if (!form.image) {
+          onCreated(created);
+          return;
+        }
+        try {
+          onCreated(await uploadProductImage(created.id, form.image));
+        } catch (error) {
+          // The product exists now, so add it to the table anyway.
+          onCreated(created);
+          window.alert(
+            `The product was added, but its image wasn't saved: ${
+              error instanceof Error ? error.message : "unknown error"
+            }`,
+          );
+        }
+      }
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Could not save the product",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  function handleConfirmDelete() {
+  async function handleConfirmDelete() {
     setIsDeleteDialogOpen(false);
-    // TODO: call the FastAPI delete endpoint, then remove the product from the table.
-    console.log("Delete product", product?.id);
+    if (!product) return;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await deleteProduct(Number(product.id));
+      // The page closes this panel, so there's no state to reset here.
+      onDeleted(product.id);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Could not delete the product",
+      );
+      setIsSaving(false);
+    }
   }
 
   function handleReset() {
     setForm(initialForm);
+    setSaveError(null);
     setResetCount((count) => count + 1);
   }
 
@@ -79,11 +186,17 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
       </h2>
 
       {/* The AI description box grows/shrinks to fill the leftover height. */}
-      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 gap-3">
+      <form
+        onSubmit={handleSubmit}
+        className="flex flex-col flex-1 min-h-0 gap-3"
+      >
         <ImageUpload
           key={resetCount}
           label="Product image"
-          onChange={(file) => updateField("image", file)}
+          src={product?.imageUrl}
+          onChange={(file) =>
+            setForm((current) => ({ ...current, image: file, imageRemoved: file === null }))
+          }
         />
 
         <FormField label="Product name">
@@ -106,12 +219,12 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
               <input
                 id={id}
                 type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
+                inputMode="numeric"
+                min="1"
+                step="1"
                 required
                 value={form.price}
-                placeholder="0.00"
+                placeholder="0"
                 onChange={(event) => updateField("price", event.target.value)}
                 className={inputClassName}
               />
@@ -154,7 +267,7 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
             <span className="text-sm font-medium text-gray-700">Category</span>
             <DropDown
               value={form.category}
-              options={CATEGORY_OPTIONS}
+              options={categoryOptions}
               placeholder="Select a category"
               onChange={(category) => updateField("category", category)}
             />
@@ -172,16 +285,29 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
               rows={2}
               aria-describedby={hintId}
               value={form.aiDescription}
-              onChange={(event) => updateField("aiDescription", event.target.value)}
+              onChange={(event) =>
+                updateField("aiDescription", event.target.value)
+              }
               className={`${inputClassName} flex-1 min-h-12 resize-none`}
             />
           )}
         </FormField>
 
+        {saveError && (
+          <p role="alert" className="shrink-0 text-sm text-red-600">
+            {saveError}
+          </p>
+        )}
+
         {/* Delete sits apart on the left so it's harder to hit by mistake. */}
         <div className="flex items-center justify-between shrink-0 gap-2 pt-3 border-t border-gray-200">
           {product && (
-            <Button type="button" color="danger" onClick={() => setIsDeleteDialogOpen(true)}>
+            <Button
+              type="button"
+              color="danger"
+              disabled={isSaving}
+              onClick={() => setIsDeleteDialogOpen(true)}
+            >
               Delete
             </Button>
           )}
@@ -189,7 +315,13 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
             <Button type="button" color="clear" onClick={handleReset}>
               Reset
             </Button>
-            <Button type="submit">{product ? "Save changes" : "Add product"}</Button>
+            <Button type="submit" disabled={isSaving}>
+              {isSaving
+                ? "Saving…"
+                : product
+                  ? "Save changes"
+                  : "Add product"}
+            </Button>
           </div>
         </div>
       </form>

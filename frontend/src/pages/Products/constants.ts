@@ -1,12 +1,6 @@
 import type { DropDownOption } from "@/components/ui/DropDown";
 import type { ProductStatus } from "@/types/product";
 
-export const CATEGORY_OPTIONS: DropDownOption[] = [
-  { value: "electronics", label: "Electronics" },
-  { value: "clothing", label: "Clothing" },
-  { value: "home", label: "Home" },
-];
-
 // Badge and stock-bar colours share one entry per status so they always match.
 export const STOCK_STATUS_STYLES: Record<
   ProductStatus,

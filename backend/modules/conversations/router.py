@@ -1,11 +1,11 @@
 from typing import Annotated
 
 from db.database import get_db
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from modules.conversations.models import Conversation
-from modules.conversations.schemas import ConversationOut
+from modules.conversations.schemas import ConversationDetail, ConversationOut
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -25,3 +25,20 @@ def list_conversations(db: DbSession):
         .all()
     )
 
+
+
+@router.get("/{conversation_id}", response_model=ConversationDetail)
+def get_conversation(conversation_id: int, db: DbSession):
+    """An open conversation: its customer and every message, oldest first."""
+    conversation = (
+        db.query(Conversation)
+        .options(
+            joinedload(Conversation.customer),
+            joinedload(Conversation.messages),
+        )
+        .filter(Conversation.id == conversation_id)
+        .first()
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return conversation

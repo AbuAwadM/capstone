@@ -1,21 +1,25 @@
 import type { Column } from "@/components/layout/TabularPageLayout/TabularPageLayout";
 import Badge from "@/components/ui/Badge";
+import type { DropDownOption } from "@/components/ui/DropDown";
 import Toggle from "@/components/ui/Toggle";
 import type { Product } from "@/types/product";
 import { formatPrice } from "@/utils/format";
 import ProgressBar from "@/components/ui/ProgressBar";
 import Thumbnail from "@/components/ui/Thumbnail";
-import { CATEGORY_OPTIONS, STOCK_STATUS_STYLES } from "./constants";
+import { STOCK_STATUS_STYLES } from "./constants";
 import { getStockStatus } from "./utils";
 
 interface ProductColumnsOptions {
   // Bars are scaled against this, so it stays the same while filtering.
   maxStock: number;
+  // Gives each category id its name.
+  categoryOptions: DropDownOption[];
   onToggleVisibleToAi: (id: string, visible: boolean) => void;
 }
 
 export function getProductColumns({
   maxStock,
+  categoryOptions,
   onToggleVisibleToAi,
 }: ProductColumnsOptions): Column<Product>[] {
   return [
@@ -38,7 +42,7 @@ export function getProductColumns({
       key: "category",
       header: "Category",
       render: (product) =>
-        CATEGORY_OPTIONS.find((option) => option.value === product.category)?.label ??
+        categoryOptions.find((option) => option.value === product.category)?.label ??
         product.category,
     },
     {

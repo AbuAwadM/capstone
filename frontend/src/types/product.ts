@@ -5,6 +5,7 @@ export type Product = {
   id: string;
   name: string;
   sku: string | null;
+  description: string | null;
   price: number;
   stock: number;
   visibleToAi: boolean;
