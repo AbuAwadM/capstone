@@ -1,4 +1,4 @@
-=import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import TabularPageLayout, {
   EmptySidePanel,
   NEW_ROW_ID,
