@@ -1,11 +1,10 @@
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import DropDown from "@/components/ui/DropDown";
+import DropDown, { type DropDownOption } from "@/components/ui/DropDown";
 import FormField, { inputClassName } from "@/components/ui/FormField";
 import ImageUpload from "@/components/ui/ImageUpload";
 import type { Product } from "@/types/product";
-import { CATEGORY_OPTIONS } from "../constants";
 
 interface ProductFormValues {
   image: File | null; // send to the FastAPI upload endpoint when saving
@@ -42,9 +41,14 @@ function toFormValues(product: Product | null): ProductFormValues {
 interface ProductEditSidePanelProps {
   // null = creating a new product.
   product: Product | null;
+  // The categories the category dropdown offers.
+  categoryOptions: DropDownOption[];
 }
 
-function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
+function ProductEditSidePanel({
+  product,
+  categoryOptions,
+}: ProductEditSidePanelProps) {
   const initialForm = toFormValues(product);
   const [form, setForm] = useState<ProductFormValues>(initialForm);
   // Bumped on reset so ImageUpload remounts and drops its preview.
@@ -154,7 +158,7 @@ function ProductEditSidePanel({ product }: ProductEditSidePanelProps) {
             <span className="text-sm font-medium text-gray-700">Category</span>
             <DropDown
               value={form.category}
-              options={CATEGORY_OPTIONS}
+              options={categoryOptions}
               placeholder="Select a category"
               onChange={(category) => updateField("category", category)}
             />

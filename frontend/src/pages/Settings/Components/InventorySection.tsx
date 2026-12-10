@@ -2,14 +2,13 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import FormField, { inputClassName } from "@/components/ui/FormField";
-import dummyProducts from "@/data/dummyProducts.json";
 import type { Product } from "@/types/product";
 import NumberInput from "./NumberInput";
 import SettingsGroup from "./SettingsGroup";
 import type { SectionProps } from "./types";
 
-// Placeholder data — replace with product counts per category from the API.
-const PRODUCTS = dummyProducts as Product[];
+// Empty until product counts per category come from the API.
+const PRODUCTS: Product[] = [];
 
 function countProducts(category: string): number {
   return PRODUCTS.filter((product) => product.category === category).length;
