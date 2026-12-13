@@ -25,7 +25,7 @@ function CustomerOrderList({ orders }: CustomerOrderListProps) {
                 className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <div className="min-w-0">
-                  <p className="font-medium text-gray-900">{order.id}</p>
+                  <p className="font-medium text-gray-900">#{order.id}</p>
                   <p className="text-xs text-gray-500">
                     {formatDate(order.placedAt)}
                   </p>

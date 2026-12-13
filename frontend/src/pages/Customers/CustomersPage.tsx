@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TabularPageLayout, {
   Table,
   type Column,
@@ -9,9 +9,9 @@ import type { DropDownOption } from "@/components/ui/DropDown";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { PLATFORM_OPTIONS } from "@/constants/platforms";
 import type { Conversation } from "@/api/conversations";
+import { fetchOrders } from "@/api/orders";
 import dummyConversations from "@/data/dummyConversations.json";
 import dummyCustomers from "@/data/dummyCustomers.json";
-import dummyOrders from "@/data/dummyOrders.json";
 import type { Customer } from "@/types/customer";
 import type { Order } from "@/types/order";
 import { formatDate, formatPrice, formatRelativeTime } from "@/utils/format";
@@ -36,11 +36,6 @@ function groupByCustomer<T>(
 }
 
 // Placeholder data — replace with per-customer requests when the panel opens.
-const ORDERS_BY_CUSTOMER = groupByCustomer(
-  dummyOrders as Order[],
-  (order) => order.customerId,
-  (order) => order.placedAt,
-);
 const CONVERSATIONS_BY_CUSTOMER = groupByCustomer(
   dummyConversations as Conversation[],
   (conversation) => conversation.customer.id,
@@ -121,10 +116,33 @@ function CustomersPage() {
   // Fixed when the page opens, so "New this week" doesn't change on every re-render.
   const [weekAgo] = useState(() => Date.now() - WEEK_IN_MS);
 
+  // The selected customer's orders, from GET /api/orders?customer_id=, tagged with
+  // whose they are so a previous customer's orders never show for the next one.
+  const [customerOrders, setCustomerOrders] = useState<{
+    customerId: number;
+    orders: Order[];
+  } | null>(null);
+
   const visibleCustomers = filterCustomers(customers, filters);
   // Kept even when filters hide the row.
   const selectedCustomer =
     customers.find((customer) => String(customer.id) === selectedCustomerId) ?? null;
+  const selectedOrders =
+    selectedCustomer && customerOrders?.customerId === selectedCustomer.id
+      ? customerOrders.orders
+      : [];
+
+  useEffect(() => {
+    if (!selectedCustomerId) return;
+    const customerId = Number(selectedCustomerId);
+    const controller = new AbortController();
+    fetchOrders({ customerId, signal: controller.signal })
+      .then((orders) => setCustomerOrders({ customerId, orders }))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.error("Could not load the customer's orders", error);
+      });
+    return () => controller.abort();
+  }, [selectedCustomerId]);
 
   const stats = [
     { label: "Total customers", value: customers.length },
@@ -152,9 +170,7 @@ function CustomersPage() {
       aside={
         <CustomerSidePanel
           customer={selectedCustomer}
-          orders={
-            selectedCustomer ? (ORDERS_BY_CUSTOMER.get(selectedCustomer.id) ?? []) : []
-          }
+          orders={selectedOrders}
           conversations={
             selectedCustomer
               ? (CONVERSATIONS_BY_CUSTOMER.get(selectedCustomer.id) ?? [])

@@ -1,19 +1,29 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { Plus, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import FormField, { inputClassName } from "@/components/ui/FormField";
 import Toggle from "@/components/ui/Toggle";
-import dummyOrders from "@/data/dummyOrders.json";
-import type { Order } from "@/types/order";
+import { fetchOrders } from "@/api/orders";
 import type { CityDeliveryFee } from "@/types/settings";
 import NumberInput from "./NumberInput";
 import SettingsGroup from "./SettingsGroup";
 import type { SectionProps } from "./types";
 
-// Placeholder data — replace with the cities from past shipping addresses (from the API).
-const KNOWN_CITIES = [
-  ...new Set((dummyOrders as Order[]).map((order) => order.shippingAddress.city)),
-].sort();
+/** The cities from past shipping addresses, suggested when adding a city fee. */
+function useKnownCities(): string[] {
+  const [cities, setCities] = useState<string[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchOrders({ signal: controller.signal })
+      .then((orders) =>
+        setCities([...new Set(orders.map((o) => o.shippingAddress.city))].sort()),
+      )
+      // Only suggestions: the field still works without them.
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  return cities;
+}
 
 interface OrdersSectionProps extends SectionProps<"orders"> {
   currency: string;
@@ -21,6 +31,7 @@ interface OrdersSectionProps extends SectionProps<"orders"> {
 
 function OrdersSection({ value, onChange, currency }: OrdersSectionProps) {
   const citiesListId = useId();
+  const knownCities = useKnownCities();
 
   function update<K extends keyof typeof value>(key: K, next: (typeof value)[K]) {
     onChange({ ...value, [key]: next });
@@ -90,7 +101,7 @@ function OrdersSection({ value, onChange, currency }: OrdersSectionProps) {
             </ul>
           )}
           <datalist id={citiesListId}>
-            {KNOWN_CITIES.map((city) => (
+            {knownCities.map((city) => (
               <option key={city} value={city} />
             ))}
           </datalist>

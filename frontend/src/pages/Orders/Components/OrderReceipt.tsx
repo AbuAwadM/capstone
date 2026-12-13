@@ -21,7 +21,7 @@ function OrderReceipt({ order }: OrderReceiptProps) {
 
       <ul className="flex-1 min-h-0 overflow-y-auto px-4 space-y-2">
         {order.lineItems.map((line) => (
-          <li key={line.productId} className="flex items-center gap-3 text-sm">
+          <li key={line.id} className="flex items-center gap-3 text-sm">
             <Thumbnail src={line.imageUrl} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-gray-900">{line.name}</p>

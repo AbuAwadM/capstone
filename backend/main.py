@@ -4,12 +4,14 @@ from contextlib import asynccontextmanager
 # relationships (e.g. Conversation.customer -> Customer) before the first query.
 import modules.conversations.models  # noqa: F401
 import modules.customers.models  # noqa: F401
+import modules.orders.models  # noqa: F401
 import modules.products.models  # noqa: F401
 from core.config import settings
 from db.database import create_tables
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from modules.conversations.router import router as conversations_router
+from modules.orders.router import router as orders_router
 from modules.products.categories_router import router as categories_router
 from modules.products.router import router as products_router
 
@@ -44,6 +46,7 @@ app.add_middleware(
 app.include_router(conversations_router, prefix=settings.API_PREFIX)
 app.include_router(products_router, prefix=settings.API_PREFIX)
 app.include_router(categories_router, prefix=settings.API_PREFIX)
+app.include_router(orders_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health", include_in_schema=False)

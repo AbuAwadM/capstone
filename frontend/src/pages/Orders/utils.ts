@@ -88,3 +88,28 @@ export function getOrderSteps(status: OrderStatus): OrderStep[] {
           : "upcoming",
   }));
 }
+
+export interface StatusMoves {
+  back: OrderStatus | null; // the step before, or null at the start / once final
+  ahead: OrderStatus | null; // the step after, or null at the end / once final
+  /** "cancelled" before shipping, "returned" once shipped (the customer refused it). */
+  cancel: OrderStatus | null;
+}
+
+/**
+ * Where the order can move from here, the same moves the backend allows
+ * (can_change_status in backend/modules/orders/service.py). Cancelled and
+ * returned are final; delivered can still step back to undo a mistake.
+ */
+export function getStatusMoves(status: OrderStatus): StatusMoves {
+  if (status === "cancelled" || status === "returned") {
+    return { back: null, ahead: null, cancel: null };
+  }
+  const index = ORDER_STEPS.indexOf(status);
+  return {
+    back: ORDER_STEPS[index - 1] ?? null,
+    ahead: ORDER_STEPS[index + 1] ?? null,
+    cancel:
+      status === "shipped" ? "returned" : status === "delivered" ? null : "cancelled",
+  };
+}
