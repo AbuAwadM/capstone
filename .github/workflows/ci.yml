@@ -65,6 +65,9 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://omnishop:omnishop@localhost:5432/omnishop
       ALLOWED_ORIGINS: http://localhost:5173
+      # Only signs cookies inside this CI run; not a real secret.
+      SECRET_KEY: ci-only-secret-key-not-used-anywhere-else
+      COOKIE_SECURE: "false"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,7 +103,14 @@ jobs:
           uv run python -m db.seed
           uv run uvicorn main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
-          curl -fsS http://127.0.0.1:8000/api/conversations \
+          # Without a login the API refuses.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/conversations)
+          test "$code" = 401 || { echo "Expected 401 without a login, got $code"; exit 1; }
+          # Log in as the seeded sample admin (local databases only; see db/seed.py).
+          curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
+            -d '{"email": "admin@omnishop.example", "password": "omnishop"}' \
+            http://127.0.0.1:8000/api/auth/login > /dev/null
+          curl -fsS -b cookies.txt http://127.0.0.1:8000/api/conversations \
             | uv run python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == 8, d; print(f'OK: {len(d)} conversations')"
 
       - name: Show server log on failure

@@ -29,3 +29,6 @@ services:
       # ALLOWED_ORIGINS: your Vercel production URL, e.g. https://<project>.vercel.app
       - key: ALLOWED_ORIGINS
         sync: false
+      # Signs the login cookies. Render makes a random value once and keeps it.
+      - key: SECRET_KEY
+        generateValue: true

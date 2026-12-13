@@ -6,7 +6,7 @@ import { PLATFORMS } from "@/constants/platforms";
 import type { ChannelSettings } from "@/types/settings";
 import { CHANNEL_SETUP } from "../constants";
 import { getChannelStatus, webhookUrl, type ChannelStatus } from "../utils";
-import CopyField from "./CopyField";
+import CopyField from "@/components/ui/CopyField";
 import SecretField from "./SecretField";
 import SettingsGroup from "./SettingsGroup";
 import type { SectionProps } from "./types";

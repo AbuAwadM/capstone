@@ -6,12 +6,21 @@ Run from the backend folder:  python -m db.seed
 - Any sample conversation that has no messages gets its sample chat,
   so a database seeded before messages existed is filled in too.
 - If there are no orders yet, it creates the sample orders for the sample customers.
+- If there are no human agents yet and the database is on this computer, it creates
+  sample human agents who can log in with the password "omnishop". Never on a remote
+  database (e.g. Neon): a known password there would let anyone in. Create the real
+  first admin there with:  python -m modules.agents.create_admin
 Running it again changes nothing.
 """
 
 from datetime import UTC, datetime, timedelta
 
+from urllib.parse import urlsplit
+
 import modules.customers.models  # noqa: F401  (registers Customer for relationships)
+from core.config import settings
+from core.security import hash_password
+from modules.agents.models import HumanAgent
 from modules.conversations.models import Conversation, Message
 from modules.customers.models import Customer, CustomerIdentity
 from modules.orders.models import Order, OrderItem
@@ -246,6 +255,44 @@ def seed_orders(db) -> None:
     print(f"Seeded {created} orders.")
 
 
+# Local development only (see the docstring at the top).
+SAMPLE_AGENT_PASSWORD = "omnishop"
+
+# (name, email, role, status). Same people as the frontend's dummyAgents.json.
+SAMPLE_HUMAN_AGENTS = [
+    ("Mohammad Abu Awad", "admin@omnishop.example", "admin", "active"),
+    ("Rana Saleh", "rana@omnishop.example", "agent", "active"),
+    ("Yazan Odeh", "yazan@omnishop.example", "agent", "active"),
+    ("Dana Haddad", "dana@omnishop.example", "agent", "invited"),
+    ("Khaled Nasser", "khaled@omnishop.example", "agent", "deactivated"),
+]
+
+
+def is_local_database() -> bool:
+    host = urlsplit(settings.DATABASE_URL).hostname
+    return host in {"localhost", "127.0.0.1", "::1"}
+
+
+def seed_human_agents(db) -> None:
+    password_hash = hash_password(SAMPLE_AGENT_PASSWORD)
+    for name, email, role, status in SAMPLE_HUMAN_AGENTS:
+        db.add(
+            HumanAgent(
+                name=name,
+                email=email,
+                role=role,
+                status=status,
+                # An invited agent hasn't chosen a password yet. (Their sample invite
+                # has no link; renew it on the Agents page to get one.)
+                password_hash=None if status == "invited" else password_hash,
+            )
+        )
+    print(
+        f"Seeded {len(SAMPLE_HUMAN_AGENTS)} human agents. "
+        f'Log in as admin@omnishop.example with the password "{SAMPLE_AGENT_PASSWORD}".'
+    )
+
+
 def seed() -> None:
     create_tables()
     db = SessionLocal()
@@ -266,6 +313,15 @@ def seed() -> None:
             seed_orders(db)
         else:
             print("Database already has orders; skipping them.")
+        if db.query(HumanAgent).first() is not None:
+            print("Database already has human agents; skipping them.")
+        elif not is_local_database():
+            print(
+                "Not a local database, so no sample human agents (they share a known password). "
+                "Create the first admin with: python -m modules.agents.create_admin"
+            )
+        else:
+            seed_human_agents(db)
         db.commit()
     finally:
         db.close()

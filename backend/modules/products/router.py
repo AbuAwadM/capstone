@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from core.config import settings
+from modules.auth.dependencies import LOGGED_IN, allow
 from modules.products.models import Category, Product, ProductImage
 from modules.products.schemas import ProductCreate, ProductOut, ProductUpdate
 
@@ -15,12 +16,14 @@ DbSession = Annotated[Session, Depends(get_db)]
 # frontend's default until it is.
 LOW_STOCK_THRESHOLD = 25
 
+# Viewing needs viewProducts, changing needs manageProducts (see each route).
 router = APIRouter(
     prefix="/products",
     tags=["products"],
+    dependencies=[LOGGED_IN],
 )
 
-@router.get("", response_model=list[ProductOut])
+@router.get("", response_model=list[ProductOut], dependencies=[allow("viewProducts")])
 def list_products(db: DbSession):
     """List all products, newest first."""
     products = (
@@ -32,7 +35,7 @@ def list_products(db: DbSession):
     return [ProductOut.from_product(p, LOW_STOCK_THRESHOLD) for p in products]
 
 
-@router.post("", response_model=ProductOut, status_code=201)
+@router.post("", response_model=ProductOut, status_code=201, dependencies=[allow("manageProducts")])
 def create_product(product_in: ProductCreate, db: DbSession):
     """Create a new product."""
     if db.get(Category, product_in.category_id) is None:
@@ -51,7 +54,7 @@ def create_product(product_in: ProductCreate, db: DbSession):
     return ProductOut.from_product(product, LOW_STOCK_THRESHOLD)
 
 
-@router.patch("/{product_id}", response_model=ProductOut)
+@router.patch("/{product_id}", response_model=ProductOut, dependencies=[allow("manageProducts")])
 def update_product(product_id: int, product_in: ProductUpdate, db: DbSession):
     """Change some fields of a product. Fields left out of the body stay as they are."""
     product = db.get(Product, product_id)
@@ -75,7 +78,7 @@ def update_product(product_id: int, product_in: ProductUpdate, db: DbSession):
     return ProductOut.from_product(product, LOW_STOCK_THRESHOLD)
 
 
-@router.delete("/{product_id}", status_code=204)
+@router.delete("/{product_id}", status_code=204, dependencies=[allow("manageProducts")])
 def delete_product(product_id: int, db: DbSession) -> None:
     """Delete a product. Returns nothing (204) when it's gone."""
     product = db.get(Product, product_id)
@@ -116,7 +119,7 @@ def get_product_or_404(db: Session, product_id: int) -> Product:
     return product
 
 
-@router.put("/{product_id}/image", response_model=ProductOut)
+@router.put("/{product_id}/image", response_model=ProductOut, dependencies=[allow("manageProducts")])
 async def upload_product_image(product_id: int, file: UploadFile, db: DbSession):
     """Upload or replace a product's image (multipart form field "file").
 
@@ -148,6 +151,7 @@ async def upload_product_image(product_id: int, file: UploadFile, db: DbSession)
     return ProductOut.from_product(product, LOW_STOCK_THRESHOLD)
 
 
+# Only a login, not viewProducts: order receipts show these images too.
 @router.get("/{product_id}/image", response_class=Response)
 def get_product_image(product_id: int, db: DbSession):
     """The product's uploaded image, as the image itself (for <img src>)."""
@@ -158,11 +162,12 @@ def get_product_image(product_id: int, db: DbSession):
         content=image.data,
         media_type=image.content_type,
         # Safe to cache for long: a new upload changes the ?v= in image_url.
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        # private: only the logged-in browser keeps it, not shared caches such as a CDN.
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
 
 
-@router.delete("/{product_id}/image", response_model=ProductOut)
+@router.delete("/{product_id}/image", response_model=ProductOut, dependencies=[allow("manageProducts")])
 def delete_product_image(product_id: int, db: DbSession):
     """Remove the product's image and clear its image_url. Returns the updated product."""
     product = get_product_or_404(db, product_id)

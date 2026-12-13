@@ -11,7 +11,7 @@ OmniShop is a dashboard for a small online shop. Its main page is the **Agent Co
 ## Project status
 
 **Done**
-- Login page, with a temporary check against `frontend/src/data/users.json`. There is no real auth yet.
+- Login for human agents: email and password, kept in an httpOnly cookie. Every `/api` route except logging in needs a login, and each page and route checks the agent's role and permissions (`frontend/src/routes/access.ts`, `backend/tests/modules/test_access.py`). New agents join through an invite link (`/accept-invite?token=...`).
 - `MainLayout` with a collapsible sidebar, icons and active-link highlighting. The layout itself doesn't scroll; only the panels inside it do.
 - Routing in `frontend/src/routes/` (`AppRouter`, `paths`, `ProtectedRoute`). Unknown URLs go to `/login`.
 - Dashboard with insight cards built from `dummyInsightsData.json`.
@@ -19,9 +19,9 @@ OmniShop is a dashboard for a small online shop. Its main page is the **Agent Co
 - Backend: `GET /api/conversations` and `GET /health`, with `Customer`, `CustomerIdentity` and `Conversation` models. Tables are created on startup and `db/seed.py` adds sample data.
 - CI/CD with GitHub Actions: Vercel + Render + Neon, deployed automatically on merge to `main`.
 
-**Still dummy data or empty:** the chat body and messages, the Info panel, Products, Orders, Customers, Settings, the AI agent, the social media channel integrations and webhooks, and backend tests (the test files exist but are empty).
+**Still dummy data or empty:** the chat body and messages, the Info panel, Products, Orders, Settings, the AI agents on the Agents page, the AI agent, the social media channel integrations and webhooks, and some backend tests (auth, human agents, customers and route access are covered).
 
-**Next:** Alembic migrations (see [Database](#database)), messages API, real auth, then the channel integrations.
+**Next:** Alembic migrations (see [Database](#database)), messages API, an AI agents backend (the Agents page still shows sample AI agents), then the channel integrations.
 
 ## Repo layout
 
@@ -62,10 +62,14 @@ docker compose up -d          # from the repo root; Postgres on localhost:5432 (
 cd backend
 cp .env.example .env          # first time only
 uv sync                       # installs dependencies into backend/.venv
-uv run python -m db.seed      # first time only: adds 8 sample conversations
+uv run python -m db.seed      # first time only: sample products, conversations, orders and human agents
 uv run python main.py         # http://localhost:8000, API docs at /docs
 ```
 With uv you don't activate the venv; `uv run` uses `backend/.venv` automatically.
+
+The backend needs a `SECRET_KEY` in `.env` (at least 32 characters; it signs the login cookies). `.env.example` shows how to generate one. On a local database the seed adds sample human agents: log in as `admin@omnishop.example` with the password `omnishop`. On any other database (e.g. Neon), create the first admin with `uv run python -m modules.agents.create_admin "Full Name" email@example.com`.
+
+Backend tests use their own `omnishop_test` database on the same Postgres, created automatically, so they never touch your data: `cd backend && uv run pytest`.
 
 **Frontend** (terminal 2)
 ```bash

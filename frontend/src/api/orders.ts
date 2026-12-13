@@ -1,6 +1,7 @@
 // Types mirror backend/modules/orders/schemas.py.
 import type { CustomerSummary, Platform } from "@/api/conversations";
 import { throwIfFailed } from "@/api/products";
+import { apiFetch } from "@/api/client";
 import type { Order, OrderSource, OrderStatus, PaymentStatus } from "@/types/order";
 
 export interface OrderItemOut {
@@ -82,13 +83,13 @@ export async function fetchOrders(
 ): Promise<Order[]> {
   const query =
     options.customerId === undefined ? "" : `?customer_id=${options.customerId}`;
-  const response = await fetch(`${BASE_URL}${query}`, { signal: options.signal });
+  const response = await apiFetch(`${BASE_URL}${query}`, { signal: options.signal });
   await throwIfFailed(response);
   return ((await response.json()) as OrderOut[]).map(toOrder);
 }
 
 export async function updateOrder(id: string, changes: OrderUpdate): Promise<Order> {
-  const response = await fetch(`${BASE_URL}/${id}`, {
+  const response = await apiFetch(`${BASE_URL}/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(changes),

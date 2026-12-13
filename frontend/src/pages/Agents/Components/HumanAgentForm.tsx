@@ -1,8 +1,11 @@
 import { useState } from "react";
+import type { InviteLink } from "@/api/agents";
 import Button from "@/components/ui/Button";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import CopyField from "@/components/ui/CopyField";
 import DropDown from "@/components/ui/DropDown";
 import FormField, { inputClassName } from "@/components/ui/FormField";
+import { useAuth } from "@/hooks/useAuth";
 import type { Agent, AgentRole, HumanAgent } from "@/types/agent";
 import { formatDate, formatRelativeTime } from "@/utils/format";
 import { ROLE_DESCRIPTIONS, ROLE_OPTIONS } from "../constants";
@@ -26,19 +29,46 @@ interface HumanAgentFormProps {
   // null = inviting a new human agent.
   agent: HumanAgent | null;
   agents: Agent[];
-  onSave: (agent: HumanAgent) => void;
-  onDelete: (agentId: number) => void;
+  // The page sends these to the backend; a rejected promise's message is shown here.
+  onSave: (agent: HumanAgent) => Promise<void>;
+  onDelete: (agent: HumanAgent) => Promise<void>;
+  // Only known right after inviting or renewing: the backend shows each link once.
+  inviteLink?: InviteLink;
+  onRenewInvite: (agent: HumanAgent) => Promise<void>;
 }
 
-function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps) {
+function HumanAgentForm({
+  agent,
+  agents,
+  onSave,
+  onDelete,
+  inviteLink,
+  onRenewInvite,
+}: HumanAgentFormProps) {
   const initialForm = toFormValues(agent);
   const [form, setForm] = useState<HumanAgentFormValues>(initialForm);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
-  const [inviteResent, setInviteResent] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   // The only active admin can't lose admin rights, or nobody could manage agents.
   const isLastAdmin = agent !== null && isLastActiveAdmin(agent, agents);
+  // Deactivating yourself would lock you out mid-session; the backend refuses it too.
+  const currentAgentId = useAuth().agent?.id;
+  const isSelf = agent !== null && agent.id === currentAgentId;
+
+  /** Runs a request, showing its error in the form and blocking double clicks meanwhile. */
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function updateField<K extends keyof HumanAgentFormValues>(
     field: K,
@@ -48,7 +78,7 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
     setError(null);
   }
 
-  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
@@ -67,33 +97,31 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
     }
 
     if (agent) {
-      onSave({ ...agent, name, email, role: form.role });
+      await run(() => onSave({ ...agent, name, email, role: form.role }));
     } else {
-      // TODO: the backend sends the invite email; they become active on first login.
-      onSave({
-        id: 0, // set by the server
-        kind: "human",
-        name,
-        email,
-        role: form.role,
-        status: "invited",
-        profilePictureUrl: null,
-        lastActiveAt: null,
-        createdAt: new Date().toISOString(),
-      });
+      // The backend creates them as invited and returns their invite link.
+      await run(() =>
+        onSave({
+          id: 0, // set by the server
+          kind: "human",
+          name,
+          email,
+          role: form.role,
+          status: "invited",
+          profilePictureUrl: null,
+          lastActiveAt: null,
+          createdAt: new Date().toISOString(),
+        }),
+      );
     }
   }
 
-  function handleResendInvite() {
-    // TODO: call the FastAPI endpoint that resends the invite email.
-    setInviteResent(true);
-  }
-
-  function handleConfirm() {
-    if (!agent) return;
-    if (pendingAction === "deactivate") onSave({ ...agent, status: "deactivated" });
-    if (pendingAction === "cancelInvite") onDelete(agent.id);
+  async function handleConfirm() {
+    const action = pendingAction;
     setPendingAction(null);
+    if (!agent) return;
+    if (action === "deactivate") await run(() => onSave({ ...agent, status: "deactivated" }));
+    if (action === "cancelInvite") await run(() => onDelete(agent));
   }
 
   return (
@@ -115,7 +143,11 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
 
         <FormField
           label="Email"
-          hint={agent ? "They log in with this email." : "We'll send the invite to this email."}
+          hint={
+            agent
+              ? "They log in with this email."
+              : "Their login. You'll get an invite link to send them."
+          }
         >
           {(id, hintId) => (
             <input
@@ -153,7 +185,11 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
                   Can log in.{" "}
                   {agent.lastActiveAt && `Last active: ${formatRelativeTime(agent.lastActiveAt)}.`}
                 </p>
-                {isLastAdmin ? (
+                {isSelf ? (
+                  <p className="mt-2 text-xs text-gray-500">
+                    You can't deactivate yourself. Another admin can.
+                  </p>
+                ) : isLastAdmin ? (
                   <p className="mt-2 text-xs text-gray-500">
                     This is the only active admin, so they can't be deactivated. Make another agent
                     an admin first.
@@ -163,6 +199,7 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
                     type="button"
                     color="clear"
                     className="mt-2 text-red-600"
+                    disabled={busy}
                     onClick={() => setPendingAction("deactivate")}
                   >
                     Deactivate
@@ -174,18 +211,31 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
             {agent.status === "invited" && (
               <>
                 <p className="text-sm text-gray-600">
-                  Invited {formatDate(agent.createdAt)}. They haven't logged in yet.
+                  Invited {formatDate(agent.createdAt)}. They haven't accepted yet.
                 </p>
-                <div className="flex items-center gap-2 mt-2">
-                  <Button type="button" color="clear" onClick={handleResendInvite}>
-                    Resend invite
-                  </Button>
-                  {inviteResent && (
-                    <span role="status" className="text-xs text-green-700">
-                      Invite sent again.
-                    </span>
-                  )}
-                </div>
+                {inviteLink ? (
+                  <div className="flex flex-col gap-1 mt-3">
+                    <CopyField label="Invite link" value={inviteLink.url} />
+                    <p className="text-xs text-gray-500">
+                      Send them this link; they choose a password and can log in. It works until{" "}
+                      {formatDate(inviteLink.expiresAt)}, and is shown only now.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-gray-500">
+                    Invite links are shown only once. Make a new one to send it again; the old link
+                    stops working.
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  color="clear"
+                  className="mt-2"
+                  disabled={busy}
+                  onClick={() => run(() => onRenewInvite(agent))}
+                >
+                  New invite link
+                </Button>
               </>
             )}
 
@@ -198,7 +248,8 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
                   type="button"
                   color="clear"
                   className="mt-2"
-                  onClick={() => onSave({ ...agent, status: "active" })}
+                  disabled={busy}
+                  onClick={() => run(() => onSave({ ...agent, status: "active" }))}
                 >
                   Reactivate
                 </Button>
@@ -218,7 +269,12 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
           have logged in are deactivated rather than deleted, so their history keeps their name. */}
       <div className="flex items-center justify-between shrink-0 gap-2 pt-3 mt-3 border-t border-gray-200">
         {agent?.status === "invited" && (
-          <Button type="button" color="danger" onClick={() => setPendingAction("cancelInvite")}>
+          <Button
+            type="button"
+            color="danger"
+            disabled={busy}
+            onClick={() => setPendingAction("cancelInvite")}
+          >
             Cancel invite
           </Button>
         )}
@@ -233,7 +289,9 @@ function HumanAgentForm({ agent, agents, onSave, onDelete }: HumanAgentFormProps
           >
             Reset
           </Button>
-          <Button type="submit">{agent ? "Save changes" : "Send invite"}</Button>
+          <Button type="submit" disabled={busy}>
+            {agent ? "Save changes" : "Create invite"}
+          </Button>
         </div>
       </div>
 

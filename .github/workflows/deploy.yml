@@ -98,11 +98,17 @@ jobs:
           done
           echo "::error::Timed out waiting for Render deploy"; exit 1
 
-      # /api/conversations also proves the service can reach Neon.
+      # The API needs a login, so the database check is a login with an email that
+      # doesn't exist: answering it means looking the email up in Neon, so 401 means
+      # the database is reachable (a database problem would be a 500).
       - name: Smoke test
         run: |
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 60 "${BACKEND_URL}/health"
-          curl -fsS --retry 5 --retry-delay 6 --retry-all-errors --max-time 60 "${BACKEND_URL}/api/conversations" > /dev/null
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 6 --max-time 60 \
+            -X POST -H 'Content-Type: application/json' \
+            -d '{"email": "smoke-test@example.com", "password": "not-a-password"}' \
+            "${BACKEND_URL}/api/auth/login")
+          test "$code" = 401 || { echo "::error::Expected 401 from the login check, got $code"; exit 1; }
           echo "Backend is healthy and connected to the database."
 
   deploy-frontend:
@@ -156,5 +162,8 @@ jobs:
       - name: Smoke test
         run: |
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${FRONTEND_URL}/" > /dev/null
-          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 60 "${FRONTEND_URL}/api/conversations" > /dev/null
+          # 401 = the request went through the /api rewrite and reached the backend.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 10 --retry-delay 6 --max-time 60 \
+            "${FRONTEND_URL}/api/auth/me")
+          test "$code" = 401 || { echo "::error::Expected 401 from /api/auth/me, got $code"; exit 1; }
           echo "Frontend is live and reaching the backend through /api."

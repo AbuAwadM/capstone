@@ -1,4 +1,5 @@
 // Types mirror backend/modules/conversations/schemas.py.
+import { apiFetch } from "./client";
 
 export type Platform = "whatsapp" | "instagram" | "facebook" | "telegram";
 export type ConversationStatus = "open" | "pending" | "closed";
@@ -45,7 +46,7 @@ export type ConversationUpdate = Partial<
 const BASE_URL = "/api/conversations";
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal });
+  const response = await apiFetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Request failed: ${response.status} ${response.statusText}`);
   }
@@ -54,6 +55,11 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export function fetchConversations(signal?: AbortSignal) {
   return getJson<Conversation[]>(BASE_URL, signal);
+}
+
+/** One customer's conversations, newest activity first (the customer side panel). */
+export function fetchCustomerConversations(customerId: number, signal?: AbortSignal) {
+  return getJson<Conversation[]>(`${BASE_URL}?customer_id=${customerId}`, signal);
 }
 
 export function fetchConversation(id: number, signal?: AbortSignal) {

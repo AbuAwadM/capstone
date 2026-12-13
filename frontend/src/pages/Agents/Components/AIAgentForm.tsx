@@ -34,7 +34,7 @@ interface AIAgentFormProps {
   agent: AIAgent | null;
   agents: Agent[];
   onSave: (agent: AIAgent) => void;
-  onDelete: (agentId: number) => void;
+  onDelete: (agent: AIAgent) => void;
 }
 
 function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
@@ -236,7 +236,7 @@ function AIAgentForm({ agent, agents, onSave, onDelete }: AIAgentFormProps) {
         tone="danger"
         onConfirm={() => {
           setIsDeleteDialogOpen(false);
-          if (agent) onDelete(agent.id);
+          if (agent) onDelete(agent);
         }}
         onCancel={() => setIsDeleteDialogOpen(false)}
       />
