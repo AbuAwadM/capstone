@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { ORDER_PARAM } from "@/routes/paths";
 import TabularPageLayout, {
@@ -7,9 +7,7 @@ import TabularPageLayout, {
   type Column,
   type FilterValues,
 } from "@/components/layout/TabularPageLayout/TabularPageLayout";
-import dummyOrders from "@/data/dummyOrders.json";
-import dummyCustomers from "@/data/dummyCustomers.json";
-import type { Customer } from "@/types/customer";
+import { fetchOrders } from "@/api/orders";
 import type { Order } from "@/types/order";
 import Badge from "@/components/ui/Badge";
 import OptionBadge from "@/components/ui/OptionBadge";
@@ -25,23 +23,12 @@ import {
 import OrderSidePanel from "./Components/OrderSidePanel";
 import { filterOrders, isAwaitingPayment, isOpen, isOverdue } from "./utils";
 
-// Placeholder data — replace with the response from the FastAPI endpoint.
-// Newest first, the order the admin works through them.
-const INITIAL_ORDERS = (dummyOrders as Order[]).toSorted((a, b) =>
-  b.placedAt.localeCompare(a.placedAt),
-);
-
-// Placeholder data — replace with the customers endpoint. Keyed by id for the side panel lookup.
-const CUSTOMERS_BY_ID = new Map(
-  (dummyCustomers as Customer[]).map((customer) => [customer.id, customer]),
-);
-
 const COLUMNS: Column<Order>[] = [
   {
     key: "id",
     header: "Order #",
     render: (order) => (
-      <span className="font-medium text-gray-900">{order.id}</span>
+      <span className="font-medium text-gray-900">#{order.id}</span>
     ),
   },
   {
@@ -90,24 +77,44 @@ const COLUMNS: Column<Order>[] = [
 ];
 
 function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  // Newest first (the backend's order), the order the admin works through them.
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
-  // The selected order lives in the URL (?order=ORD-1001), so other pages can link
+  // The selected order lives in the URL (?order=12), so other pages can link
   // straight to it and a refresh keeps it open.
   const [selectedOrderId, setSelectedOrderId] =
     useSearchParamState(ORDER_PARAM);
+
+  // GET /api/orders once on load. Aborting on unmount stops a late response from
+  // updating a page that's gone (and StrictMode's double run).
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchOrders({ signal: controller.signal })
+      .then((data) => {
+        setOrders(data);
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(error instanceof Error ? error.message : "Could not load orders");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   const visibleOrders = filterOrders(orders, filters);
   // Kept even when filters hide the row, so unsaved edits in the panel aren't lost.
   const selectedOrder =
     orders.find((order) => order.id === selectedOrderId) ?? null;
 
-  // TODO: send to the FastAPI endpoint; for now it only updates the page.
-  function handleDeliveryDateChange(orderId: string, date: string | null) {
+  // Swap in the order as the backend saved it.
+  function handleUpdated(saved: Order) {
     setOrders((current) =>
-      current.map((order) =>
-        order.id === orderId ? { ...order, expectedDelivery: date } : order,
-      ),
+      current.map((order) => (order.id === saved.id ? saved : order)),
     );
   }
 
@@ -154,8 +161,7 @@ function OrdersPage() {
           <OrderSidePanel
             key={selectedOrder.id}
             order={selectedOrder}
-            customer={CUSTOMERS_BY_ID.get(selectedOrder.customerId) ?? null}
-            onDeliveryDateChange={handleDeliveryDateChange}
+            onUpdated={handleUpdated}
           />
         ) : (
           <EmptySidePanel message="Select an order to see its items and delivery." />
@@ -167,9 +173,13 @@ function OrdersPage() {
         rows={visibleOrders}
         getRowId={(order) => order.id}
         emptyMessage={
-          orders.length === 0
-            ? "No orders yet."
-            : "No orders match your filters."
+          isLoading
+            ? "Loading orders…"
+            : loadError
+              ? `Could not load orders: ${loadError}`
+              : orders.length === 0
+                ? "No orders yet."
+                : "No orders match your filters."
         }
         selectedRowId={selectedOrderId}
         onRowClick={(order) => setSelectedOrderId(order.id)}

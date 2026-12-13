@@ -1,6 +1,7 @@
 // Types mirror backend/modules/products/schemas.py; routes are in categories_router.py.
 
 import { throwIfFailed } from "./products";
+import { apiFetch } from "./client";
 
 /** A category and how many products are in it (CategoryWithCount). */
 export interface CategoryWithCount {
@@ -13,7 +14,7 @@ export interface CategoryWithCount {
 const BASE_URL = "/api/categories";
 
 async function sendJson<T>(url: string, method: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -24,7 +25,7 @@ async function sendJson<T>(url: string, method: string, body: unknown): Promise<
 
 /** Every category, A to Z, including ones with no products yet. */
 export async function fetchCategories(signal?: AbortSignal): Promise<CategoryWithCount[]> {
-  const response = await fetch(BASE_URL, { signal });
+  const response = await apiFetch(BASE_URL, { signal });
   await throwIfFailed(response);
   return response.json() as Promise<CategoryWithCount[]>;
 }
@@ -39,6 +40,6 @@ export function renameCategory(id: number, name: string) {
 
 /** Refused (409) while the category still has products. */
 export async function deleteCategory(id: number): Promise<void> {
-  const response = await fetch(`${BASE_URL}/${id}`, { method: "DELETE" });
+  const response = await apiFetch(`${BASE_URL}/${id}`, { method: "DELETE" });
   await throwIfFailed(response);
 }

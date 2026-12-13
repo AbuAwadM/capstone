@@ -1,4 +1,5 @@
 // Types mirror backend/modules/products/schemas.py.
+import { apiFetch } from "./client";
 
 // Not stored: the backend works it out from stock_quantity and the low-stock threshold.
 export type StockStatus = "active" | "low-stock" | "out-of-stock";
@@ -43,7 +44,7 @@ export type ProductUpdate = Partial<ProductCreate>;
 const BASE_URL = "/api/products";
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal });
+  const response = await apiFetch(url, { signal });
   if (!response.ok) {
     throw new Error(`Request failed: ${response.status} ${response.statusText}`);
   }
@@ -70,7 +71,7 @@ export function fetchProduct(id: number, signal?: AbortSignal) {
 }
 
 export async function createProduct(body: ProductCreate): Promise<ProductOut> {
-  const response = await fetch(BASE_URL, {
+  const response = await apiFetch(BASE_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -83,7 +84,7 @@ export async function updateProduct(
   id: number,
   changes: ProductUpdate,
 ): Promise<ProductOut> {
-  const response = await fetch(`${BASE_URL}/${id}`, {
+  const response = await apiFetch(`${BASE_URL}/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(changes),
@@ -94,7 +95,7 @@ export async function updateProduct(
 
 /** The backend answers 204 with no body, so there's nothing to return. */
 export async function deleteProduct(id: number): Promise<void> {
-  const response = await fetch(`${BASE_URL}/${id}`, { method: "DELETE" });
+  const response = await apiFetch(`${BASE_URL}/${id}`, { method: "DELETE" });
   await throwIfFailed(response);
 }
 
@@ -107,14 +108,14 @@ export async function uploadProductImage(id: number, file: File): Promise<Produc
   const body = new FormData();
   body.append("file", file);
   // No Content-Type header: the browser sets it, with the multipart boundary.
-  const response = await fetch(`${BASE_URL}/${id}/image`, { method: "PUT", body });
+  const response = await apiFetch(`${BASE_URL}/${id}/image`, { method: "PUT", body });
   await throwIfFailed(response);
   return response.json() as Promise<ProductOut>;
 }
 
 /** Remove the product's image. Returns the product with image_url cleared. */
 export async function deleteProductImage(id: number): Promise<ProductOut> {
-  const response = await fetch(`${BASE_URL}/${id}/image`, { method: "DELETE" });
+  const response = await apiFetch(`${BASE_URL}/${id}/image`, { method: "DELETE" });
   await throwIfFailed(response);
   return response.json() as Promise<ProductOut>;
 }

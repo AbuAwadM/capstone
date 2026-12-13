@@ -5,14 +5,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from modules.auth.dependencies import LOGGED_IN, allow
 from modules.products.models import Category, Product
 from modules.products.schemas import CategoryCreate, CategoryWithCount
 
 DbSession = Annotated[Session, Depends(get_db)]
 
+# Categories are part of the products: the same permissions apply.
 router = APIRouter(
     prefix="/categories",
     tags=["categories"],
+    dependencies=[LOGGED_IN],
 )
 
 
@@ -42,7 +45,7 @@ def get_category_or_404(db: Session, category_id: int) -> Category:
     return category
 
 
-@router.get("", response_model=list[CategoryWithCount])
+@router.get("", response_model=list[CategoryWithCount], dependencies=[allow("viewProducts")])
 def list_categories(db: DbSession):
     """Every category, A to Z, with how many products are in it (empty ones too)."""
     rows = (
@@ -58,7 +61,7 @@ def list_categories(db: DbSession):
     ]
 
 
-@router.post("", response_model=CategoryWithCount, status_code=201)
+@router.post("", response_model=CategoryWithCount, status_code=201, dependencies=[allow("manageProducts")])
 def create_category(category_in: CategoryCreate, db: DbSession):
     """Add a category."""
     ensure_name_free(db, category_in.name)
@@ -69,7 +72,7 @@ def create_category(category_in: CategoryCreate, db: DbSession):
     return to_out(db, category)
 
 
-@router.patch("/{category_id}", response_model=CategoryWithCount)
+@router.patch("/{category_id}", response_model=CategoryWithCount, dependencies=[allow("manageProducts")])
 def rename_category(category_id: int, category_in: CategoryCreate, db: DbSession):
     """Rename a category. Its products stay in it."""
     category = get_category_or_404(db, category_id)
@@ -80,7 +83,7 @@ def rename_category(category_id: int, category_in: CategoryCreate, db: DbSession
     return to_out(db, category)
 
 
-@router.delete("/{category_id}", status_code=204)
+@router.delete("/{category_id}", status_code=204, dependencies=[allow("manageProducts")])
 def delete_category(category_id: int, db: DbSession) -> None:
     """Delete an empty category. One that still has products is refused (409)."""
     category = get_category_or_404(db, category_id)

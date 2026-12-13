@@ -6,7 +6,7 @@ interface CopyFieldProps {
   value: string;
 }
 
-// Read-only value the admin pastes somewhere else, e.g. a webhook URL into the Meta app.
+// Read-only value the admin pastes somewhere else, e.g. a webhook URL or an invite link.
 function CopyField({ label, value }: CopyFieldProps) {
   const [copied, setCopied] = useState(false);
 

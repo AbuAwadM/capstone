@@ -16,7 +16,8 @@ import type { Platform } from "@/api/conversations";
 
 // Name, image and price are copied when the order is placed, so later product edits don't change past receipts.
 export interface OrderLineItem {
-  productId: string;
+  id: number;
+  productId: number | null; // null once the product has been deleted
   name: string;
   imageUrl: string | null;
   unitPrice: number;
@@ -32,9 +33,10 @@ export interface ShippingAddress {
 }
 
 export interface Order {
-  id: string;
+  id: string; // the backend's numeric id as text, as it appears in the URL (?order=12)
   customerId: number;
   customerName: string;
+  customerPictureUrl: string | null;
   placedAt: string; // ISO date-time
   expectedDelivery: string | null; // ISO date, e.g. "2026-11-24"
   items: number; // sum of the line item quantities

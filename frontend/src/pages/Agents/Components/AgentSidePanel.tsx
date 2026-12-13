@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ButtonGroup from "@/components/ui/ButtonGroup";
 import OptionBadge from "@/components/ui/OptionBadge";
+import type { InviteLink } from "@/api/agents";
 import type { AIAgent, Agent, AgentKind, HumanAgent } from "@/types/agent";
 import { formatDate } from "@/utils/format";
 import { KIND_OPTIONS, STATUS_OPTIONS } from "../constants";
@@ -13,12 +14,22 @@ interface AgentSidePanelProps {
   agent: Agent | null;
   // Every agent, for checks that span the team (last admin, duplicate email, shared channels).
   agents: Agent[];
-  onSave: (agent: Agent) => void;
-  onDelete: (agentId: number) => void;
+  // Human agents are saved through the backend: a rejected promise shows its error in the form.
+  onSave: (agent: Agent) => Promise<void>;
+  onDelete: (agent: Agent) => Promise<void>;
+  inviteLink?: InviteLink;
+  onRenewInvite: (agent: HumanAgent) => Promise<void>;
 }
 
 // Same frame as the product panel: a fixed header, then a form whose fields scroll above a pinned footer.
-function AgentSidePanel({ agent, agents, onSave, onDelete }: AgentSidePanelProps) {
+function AgentSidePanel({
+  agent,
+  agents,
+  onSave,
+  onDelete,
+  inviteLink,
+  onRenewInvite,
+}: AgentSidePanelProps) {
   // Only used while adding: which kind of agent the form creates.
   const [newKind, setNewKind] = useState<AgentKind>("human");
   const kind = agent?.kind ?? newKind;
@@ -59,6 +70,8 @@ function AgentSidePanel({ agent, agents, onSave, onDelete }: AgentSidePanelProps
           agents={agents}
           onSave={onSave}
           onDelete={onDelete}
+          inviteLink={inviteLink}
+          onRenewInvite={onRenewInvite}
         />
       ) : (
         <AIAgentForm

@@ -1,4 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  cancelInvite,
+  fetchHumanAgents,
+  inviteHumanAgent,
+  renewInvite,
+  updateHumanAgent,
+  type HumanAgentUpdate,
+  type InviteLink,
+} from "@/api/agents";
 import TabularPageLayout, {
   EmptySidePanel,
   NEW_ROW_ID,
@@ -10,15 +19,22 @@ import OptionBadge from "@/components/ui/OptionBadge";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { PLATFORMS } from "@/constants/platforms";
 import dummyAgents from "@/data/dummyAgents.json";
-import type { Agent } from "@/types/agent";
+import { useAuth } from "@/hooks/useAuth";
+import type { AIAgent, Agent, HumanAgent } from "@/types/agent";
 import { formatRelativeTime } from "@/utils/format";
 import AgentAvatar from "./Components/AgentAvatar";
 import AgentSidePanel from "./Components/AgentSidePanel";
 import { EMPTY_FILTERS, KIND_OPTIONS, ROLE_OPTIONS, STATUS_OPTIONS } from "./constants";
 import { filterAgents, getChannelsWithoutAI, isAI, isHuman } from "./utils";
 
-// Placeholder data — replace with the response from the FastAPI endpoint.
-const INITIAL_AGENTS = dummyAgents as Agent[];
+// AI agents have no backend yet, so they're sample data kept in the page until they do.
+// Human agents come from /api/human-agents.
+const SAMPLE_AI_AGENTS = (dummyAgents as Agent[]).filter(isAI);
+
+// Human and AI agents are numbered separately, so a row's id includes its kind.
+function rowKey(agent: Agent): string {
+  return `${agent.kind}-${agent.id}`;
+}
 
 const COLUMNS: Column<Agent>[] = [
   {
@@ -87,32 +103,106 @@ const COLUMNS: Column<Agent>[] = [
 ];
 
 function AgentsPage() {
-  const [agents, setAgents] = useState<Agent[]>(INITIAL_AGENTS);
+  const { agent: currentAgent, refresh } = useAuth();
+  const [humanAgents, setHumanAgents] = useState<HumanAgent[]>([]);
+  const [aiAgents, setAIAgents] = useState<AIAgent[]>(SAMPLE_AI_AGENTS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Invite links by human agent id. The backend shows each link only once, right after
+  // it's made, so they're kept here until the page is left.
+  const [inviteLinks, setInviteLinks] = useState<Record<number, InviteLink>>({});
   const [filters, setFilters] = useState<FilterValues>(EMPTY_FILTERS);
   // null: nothing selected. NEW_ROW_ID: the panel shows the "New Agent" form.
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
+  // GET /api/human-agents once on load.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchHumanAgents(controller.signal)
+      .then((data) => {
+        setHumanAgents(data);
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(error instanceof Error ? error.message : "Could not load agents");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  const agents: Agent[] = [...humanAgents, ...aiAgents];
   const visibleAgents = filterAgents(agents, filters);
   // Kept even when filters hide the row, so unsaved edits in the panel aren't lost.
-  const selectedAgent = agents.find((agent) => String(agent.id) === selectedAgentId) ?? null;
+  const selectedAgent = agents.find((agent) => rowKey(agent) === selectedAgentId) ?? null;
   const channelsWithoutAI = getChannelsWithoutAI(agents);
 
-  // TODO: POST / PATCH through the FastAPI endpoint; the server will set the id.
-  function handleSave(agent: Agent) {
-    const isNew = !agents.some((a) => a.id === agent.id);
-    if (isNew) {
-      const saved = { ...agent, id: Math.max(0, ...agents.map((a) => a.id)) + 1 };
-      setAgents((current) => [...current, saved]);
-      setSelectedAgentId(String(saved.id));
-    } else {
-      setAgents((current) => current.map((a) => (a.id === agent.id ? agent : a)));
-    }
+  function replaceHuman(updated: HumanAgent) {
+    setHumanAgents((current) => current.map((a) => (a.id === updated.id ? updated : a)));
   }
 
-  // TODO: DELETE through the FastAPI endpoint.
-  function handleDelete(agentId: number) {
-    setAgents((current) => current.filter((a) => a.id !== agentId));
+  // Errors are thrown on to the form, which shows the backend's message.
+  async function saveHuman(agent: HumanAgent) {
+    const existing = humanAgents.find((a) => a.id === agent.id);
+    if (!existing) {
+      const { agent: created, invite } = await inviteHumanAgent({
+        name: agent.name,
+        email: agent.email,
+        role: agent.role,
+      });
+      setHumanAgents((current) => [...current, created]);
+      setInviteLinks((current) => ({ ...current, [created.id]: invite }));
+      setSelectedAgentId(rowKey(created));
+      return;
+    }
+
+    // Only what changed. The status only moves between active and deactivated here.
+    const changes: HumanAgentUpdate = {};
+    if (agent.name !== existing.name) changes.name = agent.name;
+    if (agent.email !== existing.email) changes.email = agent.email;
+    if (agent.role !== existing.role) changes.role = agent.role;
+    if (agent.status !== existing.status && agent.status !== "invited") {
+      changes.status = agent.status;
+    }
+    if (Object.keys(changes).length === 0) return;
+
+    replaceHuman(await updateHumanAgent(agent.id, changes));
+    // Editing yourself (e.g. stepping down from admin) changes what you can open.
+    if (agent.id === currentAgent?.id) await refresh();
+  }
+
+  function saveAI(agent: AIAgent) {
+    if (aiAgents.some((a) => a.id === agent.id)) {
+      setAIAgents((current) => current.map((a) => (a.id === agent.id ? agent : a)));
+      return;
+    }
+    const saved = { ...agent, id: Math.max(0, ...aiAgents.map((a) => a.id)) + 1 };
+    setAIAgents((current) => [...current, saved]);
+    setSelectedAgentId(rowKey(saved));
+  }
+
+  async function handleSave(agent: Agent) {
+    if (isHuman(agent)) await saveHuman(agent);
+    else saveAI(agent);
+  }
+
+  async function handleDelete(agent: Agent) {
+    if (isHuman(agent)) {
+      // Only pending invites can be deleted; the form only offers it for them.
+      await cancelInvite(agent.id);
+      setHumanAgents((current) => current.filter((a) => a.id !== agent.id));
+    } else {
+      setAIAgents((current) => current.filter((a) => a.id !== agent.id));
+    }
     setSelectedAgentId(null);
+  }
+
+  async function handleRenewInvite(agent: HumanAgent) {
+    const { agent: updated, invite } = await renewInvite(agent.id);
+    replaceHuman(updated);
+    setInviteLinks((current) => ({ ...current, [updated.id]: invite }));
   }
 
   // Numbers the admin acts on: who still has to accept, and channels with no AI cover.
@@ -148,11 +238,15 @@ function AgentsPage() {
       aside={
         selectedAgent || selectedAgentId === NEW_ROW_ID ? (
           <AgentSidePanel
-            key={selectedAgent?.id ?? NEW_ROW_ID}
+            key={selectedAgent ? rowKey(selectedAgent) : NEW_ROW_ID}
             agent={selectedAgent}
             agents={agents}
             onSave={handleSave}
             onDelete={handleDelete}
+            inviteLink={
+              selectedAgent && isHuman(selectedAgent) ? inviteLinks[selectedAgent.id] : undefined
+            }
+            onRenewInvite={handleRenewInvite}
           />
         ) : (
           <EmptySidePanel message="Select an agent to see their details and access, or add a new one." />
@@ -162,10 +256,18 @@ function AgentsPage() {
       <Table
         columns={COLUMNS}
         rows={visibleAgents}
-        getRowId={(agent) => String(agent.id)}
-        emptyMessage={agents.length === 0 ? "No agents yet." : "No agents match your filters."}
+        getRowId={rowKey}
+        emptyMessage={
+          isLoading
+            ? "Loading agents…"
+            : loadError
+              ? `Could not load agents: ${loadError}`
+              : agents.length === 0
+                ? "No agents yet."
+                : "No agents match your filters."
+        }
         selectedRowId={selectedAgentId}
-        onRowClick={(agent) => setSelectedAgentId(String(agent.id))}
+        onRowClick={(agent) => setSelectedAgentId(rowKey(agent))}
       />
     </TabularPageLayout>
   );

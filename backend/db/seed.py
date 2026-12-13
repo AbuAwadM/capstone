@@ -1,18 +1,30 @@
-"""Fill the database with sample products, customers, conversations and messages.
+"""Fill the database with sample products, customers, conversations, messages and orders.
 
 Run from the backend folder:  python -m db.seed
 - If there are no products yet, it creates the sample categories and products.
 - If there are no conversations yet, it creates the samples below.
 - Any sample conversation that has no messages gets its sample chat,
   so a database seeded before messages existed is filled in too.
+- If there are no orders yet, it creates the sample orders for the sample customers.
+- If there are no human agents yet and the database is on this computer, it creates
+  sample human agents who can log in with the password "omnishop". Never on a remote
+  database (e.g. Neon): a known password there would let anyone in. Create the real
+  first admin there with:  python -m modules.agents.create_admin
 Running it again changes nothing.
 """
 
 from datetime import UTC, datetime, timedelta
 
+from urllib.parse import urlsplit
+
 import modules.customers.models  # noqa: F401  (registers Customer for relationships)
+from core.config import settings
+from core.security import hash_password
+from modules.agents.models import HumanAgent
 from modules.conversations.models import Conversation, Message
 from modules.customers.models import Customer, CustomerIdentity
+from modules.orders.models import Order, OrderItem
+from modules.orders.service import DEFAULT_DELIVERY_FEE
 from modules.products.models import Category, Product
 
 from db.database import SessionLocal, create_tables
@@ -167,6 +179,120 @@ def seed_messages(db) -> None:
     print(f"Seeded messages for {filled} conversations.")
 
 
+# (customer, source, status, days since placed, days from placed to expected delivery,
+#  recipient or None for the customer, phone, city, address details, [(sku, quantity)])
+# Covers every status, plus one overdue order (Maya's: still shipped, date passed).
+# The product stock above is the stock *after* these orders, so it isn't lowered here.
+SAMPLE_ORDERS = [
+    ("John Doe", "ai", "shipped", 6, 4, None, "+962 79 123 4567", "Amman",
+     "Khalda, Wasfi Al-Tal St., Bldg 12, Apt 3", [("ELC-EARBUDS", 1), ("HOM-MUG", 2)]),
+    ("John Doe", "human", "delivered", 30, 3, None, "+962 79 123 4567", "Amman",
+     "Khalda, Wasfi Al-Tal St., Bldg 12, Apt 3", [("APP-TEE-WHT", 3)]),
+    ("Sara Khalil", "ai", "delivered", 12, 3, None, "+962 78 234 5678", "Irbid",
+     "University St., near Yarmouk University, Bldg 5", [("APP-HOOD-M", 1)]),
+    ("Sara Khalil", "human", "pending", 0, 4, None, "+962 78 234 5678", "Irbid",
+     "University St., near Yarmouk University, Bldg 5", [("APP-HOOD-L", 1)]),
+    ("Omar Haddad", "human", "processing", 1, 4, None, "+962 77 345 6789", "Zarqa",
+     "New Zarqa, 36th St., house 8", [("ELC-CHARGER", 1), ("ACC-WALLET", 1)]),
+    ("Lina Nasser", "ai", "cancelled", 9, 4, None, "+962 79 456 7890", "Amman",
+     "Abdoun, Cairo St., Bldg 4", [("ELC-WATCH-SLV", 1)]),
+    ("Adam Smith", "ai", "returned", 15, 3, None, "+962 79 567 8901", "Aqaba",
+     "Al-Rimal area, Bldg 20, Apt 7", [("HOM-CANDLE", 2), ("HOM-MUG", 1)]),
+    ("Maya Haddad", "human", "shipped", 8, 3, None, "+962 78 678 9012", "Irbid",
+     "Al-Hussein St., Bldg 12", [("HOM-THROW", 1)]),
+    ("Emily Carter", "ai", "delivered", 20, 4, None, "+962 77 789 0123", "Salt",
+     "Downtown, Hammam St., Bldg 3", [("ELC-WATCH-SLV", 1), ("ELC-CHARGER", 1)]),
+    ("Khaled Saleh", "ai", "pending", 0, 5, "Lina Saleh", "+962 79 890 1234", "Amman",
+     "Sweifieh, Prince Hashem St., Bldg 9, Apt 2", [("ACC-WALLET", 1), (None, 1)]),
+]
+
+
+def seed_orders(db) -> None:
+    customers = {c.name: c for c in db.query(Customer).all()}
+    # Gift Wrapping has no SKU, so it's looked up as None.
+    products = {p.sku: p for p in db.query(Product).all()}
+    now = datetime.now(UTC)
+    created = 0
+    for (name, source, status, days_ago, delivery_days, recipient, phone, city, details,
+         lines) in SAMPLE_ORDERS:
+        customer = customers.get(name)
+        if customer is None or not customer.identities:
+            continue
+        placed_at = now - timedelta(days=days_ago, hours=2)
+        items = [
+            OrderItem(
+                product_id=products[sku].id,
+                name=products[sku].name,
+                image_url=products[sku].image_url,
+                price=products[sku].price,
+                quantity=quantity,
+                created_at=placed_at,
+                updated_at=placed_at,
+            )
+            for sku, quantity in lines
+        ]
+        subtotal = sum(item.price * item.quantity for item in items)
+        db.add(
+            Order(
+                customer=customer,
+                status=status,
+                payment_status="paid" if status == "delivered" else "unpaid",
+                source=source,
+                channel=customer.identities[0].platform,
+                recipient_name=recipient or name,
+                phone=phone,
+                city=city,
+                address_details=details,
+                expected_delivery=(placed_at + timedelta(days=delivery_days)).date(),
+                delivery_fee=DEFAULT_DELIVERY_FEE,
+                total_amount=subtotal + DEFAULT_DELIVERY_FEE,
+                order_items=items,
+                created_at=placed_at,
+                updated_at=placed_at,
+            )
+        )
+        created += 1
+    print(f"Seeded {created} orders.")
+
+
+# Local development only (see the docstring at the top).
+SAMPLE_AGENT_PASSWORD = "omnishop"
+
+# (name, email, role, status). Same people as the frontend's dummyAgents.json.
+SAMPLE_HUMAN_AGENTS = [
+    ("Mohammad Abu Awad", "admin@omnishop.example", "admin", "active"),
+    ("Rana Saleh", "rana@omnishop.example", "agent", "active"),
+    ("Yazan Odeh", "yazan@omnishop.example", "agent", "active"),
+    ("Dana Haddad", "dana@omnishop.example", "agent", "invited"),
+    ("Khaled Nasser", "khaled@omnishop.example", "agent", "deactivated"),
+]
+
+
+def is_local_database() -> bool:
+    host = urlsplit(settings.DATABASE_URL).hostname
+    return host in {"localhost", "127.0.0.1", "::1"}
+
+
+def seed_human_agents(db) -> None:
+    password_hash = hash_password(SAMPLE_AGENT_PASSWORD)
+    for name, email, role, status in SAMPLE_HUMAN_AGENTS:
+        db.add(
+            HumanAgent(
+                name=name,
+                email=email,
+                role=role,
+                status=status,
+                # An invited agent hasn't chosen a password yet. (Their sample invite
+                # has no link; renew it on the Agents page to get one.)
+                password_hash=None if status == "invited" else password_hash,
+            )
+        )
+    print(
+        f"Seeded {len(SAMPLE_HUMAN_AGENTS)} human agents. "
+        f'Log in as admin@omnishop.example with the password "{SAMPLE_AGENT_PASSWORD}".'
+    )
+
+
 def seed() -> None:
     create_tables()
     db = SessionLocal()
@@ -182,6 +308,20 @@ def seed() -> None:
         else:
             print("Database already has conversations; skipping them.")
         seed_messages(db)
+        db.flush()
+        if db.query(Order).first() is None:
+            seed_orders(db)
+        else:
+            print("Database already has orders; skipping them.")
+        if db.query(HumanAgent).first() is not None:
+            print("Database already has human agents; skipping them.")
+        elif not is_local_database():
+            print(
+                "Not a local database, so no sample human agents (they share a known password). "
+                "Create the first admin with: python -m modules.agents.create_admin"
+            )
+        else:
+            seed_human_agents(db)
         db.commit()
     finally:
         db.close()
