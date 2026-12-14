@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# Tool versions, pinned so every deploy uses the same tools. Update them here.
+env:
+  NODE_VERSION: "24"
+  RENDER_CLI_VERSION: "2.43.0" # https://github.com/render-oss/cli/releases
+  VERCEL_CLI_VERSION: "65.17.0" # https://www.npmjs.com/package/vercel
+
 # One production deployment at a time; never cancel one halfway through.
 concurrency:
   group: deploy-production
@@ -58,45 +64,35 @@ jobs:
       name: production
       url: ${{ vars.BACKEND_URL }}
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }} # read by the Render CLI
       RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
       BACKEND_URL: ${{ vars.BACKEND_URL }}
-      COMMIT_SHA: ${{ github.sha }}
+      RENDER_CLI_DISABLE_ANALYTICS: "1"
     steps:
-      # Deploys this exact commit (not "latest on main") and waits for the result.
-      - name: Trigger Render deploy
-        id: trigger
+      # The official Render CLI, pinned (RENDER_CLI_VERSION at the top) and checked
+      # against the release's published SHA-256 before it runs.
+      - name: Install Render CLI
+        working-directory: ${{ runner.temp }}
         run: |
-          response=$(curl -fsS -X POST \
-            "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
-            -H "Authorization: Bearer ${RENDER_API_KEY}" \
-            -H "Accept: application/json" -H "Content-Type: application/json" \
-            -d "{\"commitId\": \"${COMMIT_SHA}\", \"clearCache\": \"do_not_clear\"}")
-          deploy_id=$(echo "$response" | jq -r '.id')
-          if [ -z "$deploy_id" ] || [ "$deploy_id" = "null" ]; then
-            echo "::error::Unexpected Render response: $response"; exit 1
-          fi
-          echo "deploy_id=$deploy_id" >> "$GITHUB_OUTPUT"
-          echo "Started Render deploy $deploy_id for $COMMIT_SHA"
+          version="$RENDER_CLI_VERSION"
+          zip="cli_${version}_linux_amd64.zip"
+          base="https://github.com/render-oss/cli/releases/download/v${version}"
+          curl -fsSLO "$base/$zip"
+          curl -fsSLO "$base/cli_${version}_SHA256SUMS"
+          grep " ${zip}\$" "cli_${version}_SHA256SUMS" | sha256sum --check --strict -
+          unzip -q "$zip" -d render-cli
+          sudo install -m 0755 "render-cli/cli_v${version}" /usr/local/bin/render
+          render --version
 
-      - name: Wait for deploy to go live
-        env:
-          DEPLOY_ID: ${{ steps.trigger.outputs.deploy_id }}
-        run: |
-          for _ in $(seq 1 90); do  # up to ~15 minutes
-            status=$(curl -fsS \
-              "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys/${DEPLOY_ID}" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" -H "Accept: application/json" \
-              | jq -r '.status')
-            echo "Render status: $status"
-            case "$status" in
-              live) exit 0 ;;
-              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
-                echo "::error::Render deploy ended with status '$status'"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::Timed out waiting for Render deploy"; exit 1
+      # Deploys the commit that triggered this run (not "whatever is newest on main")
+      # and waits for it: the step fails unless the deploy goes live. If Render is
+      # already deploying (e.g. render.yaml changed), the CLI waits for the queued deploy.
+      - name: Deploy to Render
+        run: render deploys create "$RENDER_SERVICE_ID" --commit "$GITHUB_SHA" --wait --confirm --output text
+
+      - name: Show Render logs
+        if: failure()
+        run: render logs --resources "$RENDER_SERVICE_ID" --limit 200 --output text || true
 
       # The API needs a login, so the database check is a login with an email that
       # doesn't exist: answering it means looking the email up in Neon, so 401 means
@@ -140,12 +136,12 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install Vercel CLI
-        run: npm install --global vercel@65.17.0
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
 
       # Build in CI and upload the prebuilt output, so exactly what was
       # built here (from the CI-verified commit) is what goes live.
