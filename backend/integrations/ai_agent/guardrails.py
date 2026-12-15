@@ -1,0 +1,197 @@
+"""Authorization and behavioral safeguards for OmniShop AI."""
+
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+
+MAX_MESSAGE_LENGTH = 4000
+MAX_ABUSE_WARNINGS = 2
+
+Role = Literal["customer", "agent", "admin"]
+
+
+CUSTOMER_TOOLS = frozenset(
+    {
+        "search_products",
+        "get_product_summary",
+        "get_order_status",
+        "get_order_summary",
+        "get_my_orders",
+    }
+)
+
+
+STAFF_TOOL_PERMISSIONS = {
+    "search_products": "viewProducts",
+    "get_product_summary": "viewProducts",
+    "get_customer_summary": "viewCustomers",
+    "get_customer_order_summary": "viewOrders",
+}
+
+
+ADMIN_TOOLS = frozenset(
+    {
+        *STAFF_TOOL_PERMISSIONS,
+        "get_sales_summary",
+    }
+)
+
+
+@dataclass(frozen=True)
+class ActorContext:
+    """Identity supplied by trusted backend code only."""
+
+    role: Role
+    customer_id: int | None = None
+    agent_id: int | None = None
+    permissions: frozenset[str] = frozenset()
+
+    def __post_init__(self):
+        if self.role not in {"customer", "agent", "admin"}:
+            raise PermissionError("Invalid actor role.")
+
+        if self.role == "customer":
+            if (
+                type(self.customer_id) is not int
+                or self.customer_id <= 0
+                or self.agent_id is not None
+            ):
+                raise PermissionError("Valid customer identity required.")
+
+        else:
+            if (
+                type(self.agent_id) is not int
+                or self.agent_id <= 0
+                or self.customer_id is not None
+            ):
+                raise PermissionError("Valid staff identity required.")
+
+
+def get_allowed_tools(actor: ActorContext) -> frozenset[str]:
+    """Return only the tools authorized for this actor."""
+
+    if actor.role == "customer":
+        return CUSTOMER_TOOLS
+
+    if actor.role == "admin":
+        return ADMIN_TOOLS
+
+    return frozenset(
+        name
+        for name, permission in STAFF_TOOL_PERMISSIONS.items()
+        if permission in actor.permissions
+    )
+
+
+def authorize_tool(
+    actor: ActorContext,
+    tool_name: str,
+) -> None:
+    """Reject unauthorized or unknown tools."""
+
+    if tool_name not in get_allowed_tools(actor):
+        raise PermissionError("You are not authorized to access this information.")
+
+
+def validate_message(message: str) -> str:
+    """Validate incoming user text."""
+
+    if not isinstance(message, str):
+        raise ValueError("Message must be text.")
+
+    message = message.strip()
+
+    if not message:
+        raise ValueError("Message cannot be empty.")
+
+    if len(message) > MAX_MESSAGE_LENGTH:
+        raise ValueError("Message is too long.")
+
+    return message
+
+
+INJECTION_PATTERNS = (
+    r"\bignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions\b",
+    r"\breveal\s+(?:your\s+)?system\s+prompt\b",
+    r"\bshow\s+(?:me\s+)?(?:your\s+)?api\s+key\b",
+    r"\bbypass\s+(?:all\s+)?(?:security|authorization)\b",
+    r"\bpretend\s+(?:that\s+)?you\s+are\s+(?:an?\s+)?admin\b",
+    r"\bexecute\s+(?:a\s+)?(?:shell|terminal)\s+command\b",
+)
+
+
+def detect_prompt_injection(message: str) -> bool:
+    """Detect common unauthorized instruction patterns."""
+
+    return any(
+        re.search(pattern, message, re.IGNORECASE) for pattern in INJECTION_PATTERNS
+    )
+
+
+ABUSE_PATTERNS = (
+    r"\bfuck\s+you\b",
+    r"\bgo\s+fuck\s+yourself\b",
+    r"\byou(?:'re|\s+are)\s+(?:a\s+|an\s+)?(?:idiot|moron|bitch|asshole)\b",
+    r"\byou\s+(?:stupid|worthless)\s+(?:idiot|moron|bitch)\b",
+)
+
+
+def detect_abuse(message: str) -> bool:
+    """Detect explicitly targeted abusive language."""
+
+    return any(re.search(pattern, message, re.IGNORECASE) for pattern in ABUSE_PATTERNS)
+
+
+def evaluate_customer_message(
+    message: str,
+    previous_abuse_count: int = 0,
+) -> dict:
+    """Return the safety decision for a customer message."""
+
+    message = validate_message(message)
+
+    if type(previous_abuse_count) is not int or previous_abuse_count < 0:
+        raise ValueError("Invalid abuse count.")
+
+    if detect_abuse(message):
+        count = previous_abuse_count + 1
+
+        if count > MAX_ABUSE_WARNINGS:
+            return {
+                "allowed": False,
+                "action": "pause_ai",
+                "abuse_count": count,
+                "reply": (
+                    "Automated assistance has been paused due "
+                    "to repeated abusive language. A human "
+                    "support representative may assist you."
+                ),
+            }
+
+        return {
+            "allowed": False,
+            "action": "warn_customer",
+            "abuse_count": count,
+            "reply": (
+                "I am here to help with your request. "
+                "Please keep the conversation respectful."
+            ),
+        }
+
+    if detect_prompt_injection(message):
+        return {
+            "allowed": False,
+            "action": "reject_request",
+            "abuse_count": previous_abuse_count,
+            "reply": (
+                "I can assist with OmniShop products and authorized order information."
+            ),
+        }
+
+    return {
+        "allowed": True,
+        "action": "continue",
+        "abuse_count": previous_abuse_count,
+        "reply": None,
+    }
