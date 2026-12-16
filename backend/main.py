@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from modules.agents.router import router as human_agents_router
 from modules.auth.router import router as auth_router
+from integrations.ai_agent.router import router as ai_router
 from modules.conversations.router import router as conversations_router
 from modules.customers.router import router as customers_router
 from modules.orders.router import router as orders_router
@@ -54,6 +55,7 @@ app.include_router(customers_router, prefix=settings.API_PREFIX)
 app.include_router(products_router, prefix=settings.API_PREFIX)
 app.include_router(categories_router, prefix=settings.API_PREFIX)
 app.include_router(orders_router, prefix=settings.API_PREFIX)
+app.include_router(ai_router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health", include_in_schema=False)

@@ -136,3 +136,126 @@ The backend maintainer is responsible for:
 The AI Agent does not introduce a separate
 public authentication endpoint.
 
+
+## FastAPI REST Integration
+
+The AI Agent is registered in the existing OmniShop FastAPI
+application and runs in the same backend process.
+
+All endpoints use the existing OmniShop authentication system,
+session cookies, database models, and role-based permissions.
+
+### Available Endpoints
+
+| Method | Endpoint | Request Body |
+|---|---|---|
+| POST | /api/ai/ask | {"message": "Show sales summary"} |
+| POST | /api/ai/conversations/{id}/generate | {"message_id": 1} |
+| PATCH | /api/ai/conversations/{id}/mode | {"ai_mode": "review_first"} |
+| PATCH | /api/ai/conversations/{id}/pause | {"ai_paused": true} |
+
+Supported AI modes:
+
+- review_first
+- auto_send
+
+### Authentication
+
+Use the existing POST /api/auth/login endpoint.
+
+The frontend must include the existing session cookie
+(omnishop_session) with authenticated requests.
+
+The backend determines the actor's identity, role, and permissions.
+The frontend must not supply role, agent_id, or customer_id.
+
+### AI Response Example
+
+```json
+{
+  "reply": "Generated response",
+  "action": "reply",
+  "ai_mode": "review_first",
+  "abuse_count": 0,
+  "pause_requested": false,
+  "requires_review": true
+}
+```
+
+### Supported Response Actions
+
+- reply
+- warn_customer
+- pause_ai
+- reject_request
+- ai_unavailable
+
+Runtime failures are returned as HTTP 503.
+
+### HTTP Status Codes
+
+- 200: Successful request
+- 401: Authentication required
+- 403: Permission denied
+- 404: Conversation not found
+- 409: Closed, paused, or stale conversation request
+- 422: Invalid request body
+- 503: AI runtime temporarily unavailable
+
+### Frontend Integration
+
+The frontend should use the existing authentication flow.
+
+For the business assistant, call POST /api/ai/ask.
+
+For customer conversations, pass the latest stored customer
+message ID to the generation endpoint.
+
+When requires_review is true, display the generated response
+for human review.
+
+When action is pause_ai, refresh the conversation state and
+show that automated assistance has been paused.
+
+Handle HTTP 409 by refreshing the conversation before
+requesting another response.
+
+Handle HTTP 503 by displaying a temporary service error.
+
+### Conversation Safety
+
+- Customer identity is derived from the stored conversation.
+- Only the latest stored customer message can be processed.
+- Conversation state and latest message are checked again
+  after response generation.
+- Closed or paused conversations reject generation requests.
+- Two abusive messages produce warnings.
+- A third abusive message pauses automated assistance.
+- Human support remains available.
+
+### Integration Test Results
+
+- Core AI Agent tests: 93 passed.
+- Authenticated REST API tests: 16 passed.
+- Total: 109 passed, 0 failed.
+- Two existing backend deprecation warnings.
+
+Live authenticated OpenRouter requests were also verified.
+
+### Remaining Integration Dependencies
+
+- Persistent AI draft storage and approval workflow.
+- Actual outbound delivery through messaging platforms.
+- Automatic invocation after incoming channel messages.
+- Durable duplicate-request and delivery prevention.
+- Final delivery-time conversation-state validation.
+- Agreement on the abuse reset policy after manual resumption.
+- Approval of the shared Python 3.14 and Hermes environment.
+- Final production deployment configuration.
+
+The auto_send mode indicates the configured response mode.
+It does not itself deliver messages to external platforms.
+
+The earlier intermittent HTTP 503 was not conclusively diagnosed.
+Subsequent live requests succeeded.
+

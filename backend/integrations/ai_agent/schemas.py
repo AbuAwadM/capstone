@@ -1,0 +1,74 @@
+"""Request and response schemas for the OmniShop AI API."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from modules.conversations.schemas import AIMode
+
+from .guardrails import MAX_MESSAGE_LENGTH
+
+
+class AIRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    message: str = Field(
+        min_length=1,
+        max_length=MAX_MESSAGE_LENGTH,
+    )
+
+
+class GenerateResponseRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+    message_id: int = Field(gt=0)
+
+
+class AIModeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ai_mode: AIMode
+
+
+class AIPauseRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+    ai_paused: bool
+
+
+class AIResponse(BaseModel):
+    reply: str | None
+
+    action: Literal[
+        "reply",
+        "warn_customer",
+        "pause_ai",
+        "reject_request",
+        "ai_unavailable",
+        "runtime_error",
+    ]
+
+    ai_mode: AIMode | None = None
+
+    abuse_count: int = Field(ge=0)
+
+    pause_requested: bool
+
+    requires_review: bool
+
+
+class AIConversationState(BaseModel):
+    conversation_id: int
+
+    ai_mode: AIMode
+
+    ai_paused: bool
