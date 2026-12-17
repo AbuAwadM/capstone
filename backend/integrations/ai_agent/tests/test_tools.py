@@ -31,7 +31,7 @@ def tool_names(actor):
 
 
 def test_customer_tool_count():
-    assert len(tool_names(CUSTOMER)) == 5
+    assert len(tool_names(CUSTOMER)) == 6
 
 
 def test_admin_tool_count():
@@ -252,3 +252,50 @@ def test_unexpected_sales_arguments():
             "get_sales_summary",
             {"role": "admin"},
         )
+
+
+@pytest.mark.parametrize("quantity", [0, 1, 25])
+def test_customer_product_search_hides_inventory(monkeypatch, quantity):
+    product = {
+        "id": 1,
+        "name": "Shirt",
+        "price": 100,
+        "category": {"id": 2, "name": "Clothing"},
+        "stock_quantity": quantity,
+        "status": "low-stock",
+        "internal": "secret",
+    }
+    monkeypatch.setattr(tools, "fetch_products", Mock(return_value=[product]))
+    result = tools.execute_tool(CUSTOMER, "search_products", {"query": "shirt"})
+    assert result["products"] == [
+        {
+            "id": 1,
+            "name": "Shirt",
+            "price": 100,
+            "category": "Clothing",
+            "available": quantity > 0,
+        }
+    ]
+    admin = tools.execute_tool(ADMIN, "search_products", {"query": "shirt"})
+    assert admin["products"][0]["stock_quantity"] == quantity
+
+
+def test_customer_product_summary_hides_inventory(monkeypatch):
+    monkeypatch.setattr(
+        tools,
+        "generate_product_summary",
+        Mock(
+            return_value={
+                "found": True,
+                "entity": "product",
+                "summary": {
+                    "id": 1,
+                    "name": "Shirt",
+                    "stock_quantity": 3,
+                    "stock_status": "low-stock",
+                },
+            }
+        ),
+    )
+    result = tools.execute_tool(CUSTOMER, "get_product_summary", {"product_id": 1})
+    assert result["summary"] == {"id": 1, "name": "Shirt", "available": True}

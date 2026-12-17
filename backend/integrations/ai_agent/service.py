@@ -15,6 +15,7 @@ from .conversation_safety import (
     pause_customer_ai,
 )
 
+from .checkout import CONFIRM_TEXT, checkout_scope, confirm_order
 from .memory import get_conversation_context
 from .hermes_runtime import run_hermes
 from .data_access import fetch_conversation_state
@@ -46,6 +47,8 @@ def ask_agent(
     message: str,
     conversation_id: int | None = None,
     current_message_id: int | None = None,
+    *,
+    admin_history: list[dict] | None = None,
 ) -> dict:
     """Process an authenticated OmniShop AI request."""
 
@@ -54,7 +57,10 @@ def ask_agent(
 
     message = validate_message(message)
 
-    history = []
+    if admin_history is not None and actor.role != "admin":
+        raise PermissionError("Admin history is restricted to administrators.")
+
+    history = admin_history or []
     ai_mode = None
     abuse_count = 0
 
@@ -130,11 +136,19 @@ def ask_agent(
         )
 
     try:
-        reply = run_hermes(
-            actor=actor,
-            message=message,
-            history=history,
-        )
+        if actor.role == "customer" and message.upper() == CONFIRM_TEXT:
+            reply = confirm_order(
+                actor.customer_id, conversation_id, current_message_id
+            )
+        elif actor.role == "customer":
+            with checkout_scope(
+                actor.customer_id, conversation_id, current_message_id
+            ) as checkout:
+                reply = run_hermes(actor=actor, message=message, history=history)
+                if checkout.quote_reply is not None:
+                    reply = checkout.quote_reply
+        else:
+            reply = run_hermes(actor=actor, message=message, history=history)
 
     except Exception as error:
         logger.warning(

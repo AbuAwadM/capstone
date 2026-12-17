@@ -206,7 +206,24 @@ Runtime failures are returned as HTTP 503.
 
 The frontend should use the existing authentication flow.
 
-For the business assistant, call POST /api/ai/ask.
+For the business assistant, call POST /api/ai/ask (admin only).
+
+Send the last 10 prior messages in chronological order in the optional
+`history` array, using only `user` and `assistant` roles and content
+of at most 2000 characters per message. Exclude the current message.
+For example:
+
+```json
+{"message":"Yes","history":[{"role":"user","content":"Show sales"},{"role":"assistant","content":"Show best sellers too?"}]}
+```
+
+History is supplied by the frontend, not persisted by this endpoint.
+Keep history isolated per logged-in admin and clear it on logout or account
+change. Never send history from customer conversations. History is untrusted
+context, not evidence of authorization or current business facts. The
+customer generation endpoint continues to use database-backed history.
+Non-admin staff receive HTTP 403 from /api/ai/ask. The internal staff
+service interface remains available for trusted backend integrations.
 
 For customer conversations, pass the latest stored customer
 message ID to the generation endpoint.
@@ -259,3 +276,31 @@ It does not itself deliver messages to external platforms.
 The earlier intermittent HTTP 503 was not conclusively diagnosed.
 Subsequent live requests succeeded.
 
+
+
+## Customer checkout
+
+Customer product tools return available (true/false), never stock_quantity or low-stock
+status. The customer-only prepare_order tool builds a quote from the server's product
+prices and delivery fee. It does not create an order and does not accept a customer ID
+or channel argument. The current authenticated conversation supplies both.
+
+Send the exact generated quote as a normal agent message and persist it in messages.
+In review_first, a human must review and send the quote unchanged; in auto_send,
+the backend sends it as usual. The customer then replies CONFIRM ORDER within 15
+minutes. Persist that customer message and use the existing generate endpoint.
+The backend, not Hermes, performs the confirmation. No new frontend endpoint is needed.
+The reply may still require review, but the explicit customer confirmation commits
+the order. Do not regenerate or edit a quote after sending it; request a new quote
+if the cart, address or price changes.
+
+The existing create_order service validates stock, copies prices and deducts stock.
+The draft and order are committed atomically; replaying a confirmation for the same
+draft returns the existing order instead of charging inventory again. Existing order
+status and payment rules are unchanged (pending, unpaid). Exact inventory quantities
+are never included in customer checkout errors. Only visible products may be ordered.
+
+The app must initialize the ai_order_drafts table via its existing create_tables
+startup. It stores the quote, shipping details, source conversation/message and order
+reference in the shared database. Treat drafts as customer data and apply the same
+access/retention controls as orders. No changes to existing order columns are required.

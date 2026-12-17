@@ -273,3 +273,24 @@ def test_invalid_actor_rejected():
             actor=None,
             message="Hello",
         )
+
+
+def test_confirm_order_does_not_use_llm(dependencies, monkeypatch):
+    confirm = Mock(return_value="Your order #123 has been placed successfully.")
+    monkeypatch.setattr(service, "confirm_order", confirm)
+    reply = customer_request("CONFIRM ORDER")
+    confirm.assert_called_once_with(7, 10, 100)
+    dependencies["run_hermes"].assert_not_called()
+    assert reply["action"] == "reply"
+    assert "#123" in reply["reply"]
+
+
+def test_model_cannot_alter_checkout_quote(dependencies, monkeypatch):
+    from integrations.ai_agent.checkout import _current_checkout
+
+    def fake_runtime(**kwargs):
+        _current_checkout.get().quote_reply = "Exact verified quote"
+        return "An incorrect model-generated price"
+
+    monkeypatch.setattr(service, "run_hermes", fake_runtime)
+    assert customer_request()["reply"] == "Exact verified quote"

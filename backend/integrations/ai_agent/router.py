@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from db.database import get_db
 
 from modules.auth.dependencies import (
+    CurrentAdmin,
     CurrentAgent,
     LOGGED_IN,
     allow,
@@ -113,9 +114,9 @@ def execute_request(
 )
 def ask_business_assistant(
     body: AIRequest,
-    agent: CurrentAgent,
+    agent: CurrentAdmin,
 ):
-    """Ask authorized business questions as a logged-in employee."""
+    """Ask authorized business questions as a logged-in administrator."""
 
     actor = ActorContext(
         role=agent.role,
@@ -126,6 +127,7 @@ def ask_business_assistant(
     return execute_request(
         actor=actor,
         message=body.message,
+        admin_history=[item.model_dump() for item in body.history],
     )
 
 

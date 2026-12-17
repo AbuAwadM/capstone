@@ -71,7 +71,7 @@ def _restock(db: Session, order: Order) -> None:
             product.stock_quantity += item.quantity
 
 
-def create_order(db: Session, order_in: OrderCreate) -> Order:
+def create_order(db: Session, order_in: OrderCreate, *, commit: bool = True) -> Order:
     if db.get(Customer, order_in.customer_id) is None:
         raise HTTPException(status_code=404, detail="Customer not found")
 
@@ -113,6 +113,10 @@ def create_order(db: Session, order_in: OrderCreate) -> Order:
         order_items=items,
     )
     db.add(order)
+    # AI checkout can commit the order and its confirmation together.
+    if not commit:
+        db.flush()
+        return order
     db.commit()
     return get_order_or_404(db, order.id)
 

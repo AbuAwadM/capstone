@@ -18,6 +18,7 @@ CUSTOMER_TOOLS = frozenset(
         "get_order_status",
         "get_order_summary",
         "get_my_orders",
+        "prepare_order",
     }
 )
 

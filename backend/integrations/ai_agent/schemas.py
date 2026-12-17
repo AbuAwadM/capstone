@@ -9,6 +9,13 @@ from modules.conversations.schemas import AIMode
 from .guardrails import MAX_MESSAGE_LENGTH
 
 
+class HistoryMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class AIRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -19,6 +26,8 @@ class AIRequest(BaseModel):
         min_length=1,
         max_length=MAX_MESSAGE_LENGTH,
     )
+
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=10)
 
 
 class GenerateResponseRequest(BaseModel):

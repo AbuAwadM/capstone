@@ -15,6 +15,8 @@ from .guardrails import (
     get_allowed_tools,
 )
 
+from .checkout import prepare_order
+
 from .data_access import (
     fetch_products,
     fetch_order_status,
@@ -68,11 +70,30 @@ class StaffOrderArgs(ToolArguments):
     order_id: int = Field(gt=0, le=MAX_ID)
 
 
+class CheckoutItem(ToolArguments):
+    product_id: int = Field(gt=0, le=MAX_ID)
+    quantity: int = Field(gt=0, le=1000)
+
+
+class PrepareOrderArgs(ToolArguments):
+    recipient_name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(min_length=3, max_length=30)
+    city: str = Field(min_length=1, max_length=100)
+    address_details: str = Field(min_length=1, max_length=500)
+    items: list[CheckoutItem] = Field(min_length=1, max_length=20)
+
+
 class EmptyArgs(ToolArguments):
     pass
 
 
 TOOL_DEFINITIONS = {
+    "prepare_order": (
+        PrepareOrderArgs,
+        "Prepare a customer order quote once the customer requests to buy and supplies "
+        "products, quantities and delivery details. Does not place an order. "
+        "The customer must send CONFIRM ORDER after receiving the quote.",
+    ),
     "search_products": (
         ProductSearchArgs,
         "Search current visible products by name or category. "
@@ -165,6 +186,20 @@ def parse_arguments(
         raise ValueError("Invalid tool arguments.") from None
 
 
+def _customer_product(product: dict) -> dict:
+    """Keep only customer-facing product fields; never return low-stock status."""
+    public = {
+        key: product[key]
+        for key in ("id", "name", "description", "price", "category")
+        if key in product
+    }
+    public["available"] = product.get("stock_quantity", 0) > 0
+    # Category has a fixed public schema in the data layer.
+    if isinstance(public.get("category"), dict):
+        public["category"] = public["category"].get("name")
+    return public
+
+
 def execute_tool(
     actor: ActorContext,
     tool_name: str,
@@ -179,8 +214,13 @@ def execute_tool(
         arguments,
     )
 
+    if tool_name == "prepare_order":
+        return prepare_order(actor, args)
+
     if tool_name == "search_products":
         products = fetch_products(**args)
+        if actor.role == "customer":
+            products = [_customer_product(p) for p in products]
 
         return {
             "found": bool(products),
@@ -188,7 +228,14 @@ def execute_tool(
         }
 
     if tool_name == "get_product_summary":
-        return generate_product_summary(args["product_id"])
+        result = generate_product_summary(args["product_id"])
+        if actor.role == "customer" and result.get("found"):
+            return {
+                "found": True,
+                "entity": "product",
+                "summary": _customer_product(result["summary"]),
+            }
+        return result
 
     if tool_name == "get_order_status":
         order = fetch_order_status(

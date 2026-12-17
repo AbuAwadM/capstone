@@ -569,3 +569,74 @@ def test_hermes_missing_actor(dataset):
     result = json.loads(result)
 
     assert "error" in result
+
+
+def test_postgres_checkout_concurrent_confirmation(dataset):
+    """Two workers confirming one draft must commit exactly one PostgreSQL order."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from db.database import SessionLocal
+    from integrations.ai_agent import checkout, tools
+    from modules.conversations.models import Conversation, Message
+    from modules.orders.models import Order
+    from modules.products.models import Product
+
+    customer_id = dataset["customer_a"]
+    product_id = dataset["shirt"]
+    with SessionLocal() as db:
+        conversation = Conversation(
+            customer_id=customer_id,
+            title="Checkout concurrency test",
+            platform="whatsapp",
+            ai_mode="auto_send",
+        )
+        db.add(conversation)
+        db.flush()
+        cid = conversation.id
+        item = Message(
+            conversation_id=cid, sender="customer", text="I want to order two shirts."
+        )
+        db.add(item)
+        db.flush()
+        mid = item.id
+        before = db.get(Product, product_id).stock_quantity
+        db.commit()
+
+    actor = ActorContext(role="customer", customer_id=customer_id)
+    with checkout.checkout_scope(customer_id, cid, mid):
+        quote = tools.execute_tool(
+            actor,
+            "prepare_order",
+            {
+                "recipient_name": "Test Customer",
+                "phone": "0000000000",
+                "city": "Test City",
+                "address_details": "Test Address",
+                "items": [{"product_id": product_id, "quantity": 2}],
+            },
+        )
+    assert quote["prepared"]
+    with SessionLocal() as db:
+        db.add(Message(conversation_id=cid, sender="agent", text=quote["quote"]))
+        db.flush()
+        confirmation = Message(
+            conversation_id=cid, sender="customer", text="CONFIRM ORDER"
+        )
+        db.add(confirmation)
+        db.flush()
+        confirmation_id = confirmation.id
+        db.commit()
+
+    def confirm():
+        return checkout.confirm_order(customer_id, cid, confirmation_id)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(confirm) for _ in range(2)]
+        replies = [future.result(timeout=20) for future in futures]
+    assert replies[0] == replies[1]
+    assert "placed successfully" in replies[0]
+    with SessionLocal() as db:
+        order = db.execute(select(Order).where(Order.source == "ai")).scalar_one()
+        assert order.customer_id == customer_id
+        assert order.order_items[0].quantity == 2
+        assert db.get(Product, product_id).stock_quantity == before - 2

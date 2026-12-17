@@ -31,7 +31,9 @@ PostgreSQL database.
 - Customer entity summaries
 - Sales analysis
 - Best-selling and least-selling products
-- Database-backed conversation memory
+- Database-backed customer conversation memory
+- Admin follow-up context supplied by the frontend (last 10 prior messages)
+- Admin-only business assistant REST endpoint
 - Role-based tool authorization
 - Customer identity isolation
 - Prompt injection detection
@@ -145,6 +147,8 @@ against a production database.
 - Production concurrency and comprehensive security
   testing remain necessary.
 
-No separate business database or database schema
-changes are required.
+Customer product tools expose availability only, not inventory counts or low-stock status.
+Customer checkout uses the existing order service and a new ai_order_drafts table
+in the same PostgreSQL database, registered automatically at app startup.
+No separate database is required. See INTEGRATION_CONTRACT.md for checkout requirements.
 
