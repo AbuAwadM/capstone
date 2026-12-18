@@ -8,6 +8,8 @@ export type ComposerMode = AIMode | "human";
 
 interface ConversationComposerProps {
   mode: ComposerMode;
+  /** The conversation is a comment, so everyone can read the reply. */
+  isPublicReply: boolean;
   text: string;
   onTextChange: (text: string) => void;
   onSend: (text: string) => void;
@@ -21,6 +23,7 @@ interface ConversationComposerProps {
 
 function ConversationComposer({
   mode,
+  isPublicReply,
   text,
   onTextChange,
   onSend,
@@ -83,6 +86,11 @@ function ConversationComposer({
           onRegenerate={onRegenerateAiDraft}
           onDiscard={onDiscardAiDraft}
         />
+      )}
+      {isPublicReply && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          Your reply is public: everyone can see it under the post.
+        </p>
       )}
       <form
         onSubmit={handleSubmit}

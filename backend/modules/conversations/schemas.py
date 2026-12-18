@@ -89,6 +89,8 @@ class ConversationOut(ORMModel):
     ai_mode: AIMode
     ai_paused: bool
     last_message_at: UTCDateTime
+    # A public comment on a post: the reply is public too.
+    is_comment: bool
     customer: CustomerSummary
 
 

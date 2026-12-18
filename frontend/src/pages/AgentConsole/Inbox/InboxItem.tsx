@@ -1,5 +1,6 @@
 import type { ConversationStatus, Platform } from "@/api/conversations";
 import Avatar from "@/components/ui/Avatar";
+import Badge from "@/components/ui/Badge";
 import OptionBadge from "@/components/ui/OptionBadge";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { CONVERSATION_STATUS_OPTIONS } from "@/constants/conversations";
@@ -11,6 +12,8 @@ interface InboxItemProps {
   platform: Platform;
   /** Conversation status (open, pending, closed), shown next to the platform. */
   status?: ConversationStatus;
+  /** Adds a "Comment" label: a public comment on a post, not a private chat. */
+  isComment?: boolean;
   isSelected?: boolean;
   /** Without it the item is display-only (e.g. on the Orders panel): no hover, not focusable. */
   onClick?: () => void;
@@ -22,6 +25,7 @@ function InboxItem({
   time,
   platform,
   status,
+  isComment = false,
   isSelected = false,
   onClick,
 }: InboxItemProps) {
@@ -33,6 +37,7 @@ function InboxItem({
           <span className="text-sm font-medium text-gray-900">{sender}</span>
           <div className="flex flex-wrap items-center gap-1">
             <PlatformBadge platform={platform} />
+            {isComment && <Badge>Comment</Badge>}
             {status && (
               <OptionBadge
                 options={CONVERSATION_STATUS_OPTIONS}

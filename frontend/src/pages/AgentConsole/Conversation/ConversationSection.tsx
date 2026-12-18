@@ -53,6 +53,7 @@ function ConversationSection({
       <ConversationComposer
         // ai_mode is kept while the AI is paused, so ai_paused decides first.
         mode={conversation.ai_paused ? "human" : conversation.ai_mode}
+        isPublicReply={conversation.is_comment}
         text={draft}
         onTextChange={onDraftChange}
         onSend={onSend}
