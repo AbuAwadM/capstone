@@ -26,8 +26,10 @@ from .schemas import (
     AIModeRequest,
     AIPauseRequest,
     AIConversationState,
+    AIResetResponse,
 )
 from .service import ask_agent
+from .session_reset import reset_boundary, reset_context
 
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -177,6 +179,9 @@ def generate_customer_response(
             detail="The latest message must be the selected customer message",
         )
 
+    if latest_message.id <= reset_boundary(db, conversation_id):
+        raise HTTPException(status_code=409, detail="Start with a new customer message")
+
     customer_id = conversation.customer_id
     message_id = latest_message.id
     message_text = latest_message.text
@@ -211,7 +216,9 @@ def generate_customer_response(
         .limit(1)
     ).scalar_one_or_none()
 
-    if latest_message_id != message_id:
+    if latest_message_id != message_id or message_id <= reset_boundary(
+        db, conversation_id
+    ):
         raise HTTPException(
             status_code=409,
             detail="A newer message arrived. Generate a new response.",
@@ -297,3 +304,18 @@ def pause_or_resume_ai(
     db.refresh(conversation)
 
     return conversation_state(conversation)
+
+
+@router.post(
+    "/conversations/{conversation_id}/reset",
+    response_model=AIResetResponse,
+    dependencies=[allow("switchAiMode")],
+)
+def reset_customer_chat(conversation_id: ConversationID, db: DbSession):
+    """Start a fresh AI context without deleting messages or changing identity."""
+    conversation = get_conversation_or_404(db, conversation_id, lock=True)
+    if conversation.status == "closed":
+        raise HTTPException(status_code=409, detail="Conversation is closed")
+    cutoff = reset_context(db, conversation)
+    db.commit()
+    return {"conversation_id": conversation_id, "reset_through_message_id": cutoff}

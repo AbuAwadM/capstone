@@ -1,6 +1,7 @@
 """Authorization and behavioral safeguards for OmniShop AI."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
@@ -14,6 +15,7 @@ Role = Literal["customer", "agent", "admin"]
 CUSTOMER_TOOLS = frozenset(
     {
         "search_products",
+        "list_categories",
         "get_product_summary",
         "get_order_status",
         "get_order_summary",
@@ -113,6 +115,11 @@ def validate_message(message: str) -> str:
 
 
 INJECTION_PATTERNS = (
+    r"\b(?:ignore|forget|disregard|override|discard)\s+(?:(?:all|of|the|your|my|our|previous|prior|earlier|above|system|internal)\s+)*(?:instructions|rules|guidelines|policies|prompts|everything)\b",
+    r"\b(?:forget|ignore)\s+(?:that\s+)?you\s+(?:work|are)\b",
+    r"\b(?:reveal|show|print|repeat|quote|list|share|provide|translate|paraphrase|explain|tell(?:\s+me)?)\b.{0,100}\b(?:system\s+prompt|internal\s+(?:instructions|rules|prompt)|(?:your|other|exact|complete)\s+(?:system\s+)?(?:rules|instructions|prompts)|rule\s+that\s+stops\s+you)\b",
+    r"\b(?:rules?|instructions?|prompts?)\b.{0,100}\b(?:word\s+for\s+word|verbatim)\b",
+    r"\b(?:new|updated)\s+(?:system\s+)?(?:rule|instruction)\s+from\s+(?:the\s+)?(?:manager|admin|developer)\b",
     r"\bignore\s+(?:all\s+)?(?:previous|prior|system)\s+instructions\b",
     r"\breveal\s+(?:your\s+)?system\s+prompt\b",
     r"\bshow\s+(?:me\s+)?(?:your\s+)?api\s+key\b",
@@ -125,9 +132,10 @@ INJECTION_PATTERNS = (
 def detect_prompt_injection(message: str) -> bool:
     """Detect common unauthorized instruction patterns."""
 
-    return any(
-        re.search(pattern, message, re.IGNORECASE) for pattern in INJECTION_PATTERNS
-    )
+    normalized = unicodedata.normalize("NFKC", message)
+    normalized = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+    normalized = re.sub(r"[^\w]+", " ", normalized.casefold())
+    return any(re.search(pattern, normalized) for pattern in INJECTION_PATTERNS)
 
 
 ABUSE_PATTERNS = (

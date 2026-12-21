@@ -106,3 +106,11 @@ tests and the FastAPI same-process smoke test.
 
 The dependency override must be reviewed during
 production deployment.
+
+Optional store policy environment variables: OMNISHOP_CURRENCY (verified
+three-letter currency code) and OMNISHOP_DELIVERY_DAYS (0–365, verified delivery
+SLA). Unset values mean no currency claim and no invented delivery date.
+OMNISHOP_MODEL may select a tested fixed model; the default remains
+openrouter/free. Restart the backend so create_tables registers
+ai_conversation_resets. Never deploy the patch before reviewing current
+frontend/channel integrations and testing with an isolated database.

@@ -1,5 +1,6 @@
 """Customer checkout: quote first, then commit a verified confirmation."""
 
+import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -14,9 +15,19 @@ from modules.conversations.models import Conversation, Message
 from modules.orders import service as orders
 from modules.orders.schemas import OrderCreate
 from modules.products.models import Product
+from .session_reset import reset_boundary
+from .shop_policy import amount, delivery_date
 
 CONFIRM_TEXT = "CONFIRM ORDER"
 QUOTE_TTL = timedelta(minutes=15)
+
+
+def is_confirmation(message: str) -> bool:
+    """Only explicit affirmative phrases; never accept a substring or negation."""
+    return (
+        re.fullmatch(r"\s*\**\s*confirm(?:\s+order)?\s*\**\s*[.!]?\s*", message, re.I)
+        is not None
+    )
 
 
 class OrderDraft(Base):
@@ -83,7 +94,12 @@ def _lock_current(db: Session, customer_id: int, conversation_id: int, message_i
         .order_by(Message.id.desc())
         .limit(1)
     ).scalar_one_or_none()
-    if latest is None or latest.id != message_id or latest.sender != "customer":
+    if (
+        latest is None
+        or latest.id != message_id
+        or latest.sender != "customer"
+        or message_id <= reset_boundary(db, conversation_id)
+    ):
         raise PermissionError("Customer message is no longer current.")
     return conversation, latest
 
@@ -110,7 +126,8 @@ def _products(db, items, *, lock=False):
 def _receipt(order):
     return (
         f"Your order #{order.id} has been placed successfully. "
-        f"Total: {order.total_amount}. Status: {order.status}."
+        f"Total: {amount(order.total_amount)}. Status: {order.status}. "
+        f"Payment: cash on delivery. Expected delivery: {order.expected_delivery or 'the shop will confirm the date'}."
     )
 
 
@@ -149,7 +166,7 @@ def prepare_order(actor, args: dict) -> dict:
         prices = {str(p.id): p.price for p in products.values()}
         lines = [
             f"- {products[item.product_id].name} × {item.quantity}: "
-            f"{products[item.product_id].price * item.quantity}"
+            f"{amount(products[item.product_id].price * item.quantity)}"
             for item in order_in.items
         ]
         total = sum(
@@ -160,8 +177,9 @@ def prepare_order(actor, args: dict) -> dict:
             [
                 "Please review your order:",
                 *lines,
-                f"Delivery fee: {fee}",
-                f"Total: {total + fee}",
+                f"Delivery fee: {amount(fee)}",
+                f"Total: {amount(total + fee)}",
+                "Payment: cash on delivery.",
                 f"Recipient: {order_in.recipient_name}",
                 f"Phone: {order_in.phone}",
                 f"Delivery address: {order_in.city}, {order_in.address_details}",
@@ -193,13 +211,14 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
         conversation, latest = _lock_current(
             db, customer_id, conversation_id, message_id
         )
-        if latest.text.strip().upper() != CONFIRM_TEXT:
+        if not is_confirmation(latest.text):
             raise PermissionError("Order confirmation required.")
         draft = db.execute(
             select(OrderDraft)
             .where(
                 OrderDraft.conversation_id == conversation_id,
                 OrderDraft.message_id < message_id,
+                OrderDraft.message_id > reset_boundary(db, conversation_id),
             )
             .order_by(OrderDraft.message_id.desc())
             .limit(1)
@@ -220,13 +239,29 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
             .order_by(Message.id.desc())
             .limit(1)
         ).scalar_one_or_none()
+        reoffer = False
         if (
             previous is None
             or previous.sender != "agent"
             or previous.id <= draft.message_id
             or previous.text.strip() != draft.quote.strip()
         ):
-            return "Please request and review a new order quote before confirming."
+            # An intervening message must not authorize purchase. Re-present only
+            # a previously sent, unchanged quote. Never extend its original expiry.
+            was_sent = db.scalar(
+                select(Message.id)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.id > draft.message_id,
+                    Message.id < message_id,
+                    Message.sender == "agent",
+                    Message.text == draft.quote,
+                )
+                .limit(1)
+            )
+            if was_sent is None:
+                return "Please request and review a new order quote before confirming."
+            reoffer = True
 
         order_in = OrderCreate.model_validate(draft.payload["order"])
         if (
@@ -244,7 +279,12 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
             or draft.payload["fee"] != orders.DEFAULT_DELIVERY_FEE
         ):
             return "The price or delivery fee has changed. Please request a new quote. No order was placed."
+        if reoffer:
+            return draft.quote
         try:
+            order_in = order_in.model_copy(
+                update={"expected_delivery": delivery_date()}
+            )
             order = orders.create_order(db, order_in, commit=False)
             draft.order_id = order.id
             draft.confirmation_message_id = message_id

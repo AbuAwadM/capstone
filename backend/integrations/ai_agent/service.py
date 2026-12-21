@@ -1,6 +1,8 @@
 """Main OmniShop AI Agent service."""
 
 import logging
+import time
+import os
 
 from .guardrails import (
     ActorContext,
@@ -15,7 +17,14 @@ from .conversation_safety import (
     pause_customer_ai,
 )
 
-from .checkout import CONFIRM_TEXT, checkout_scope, confirm_order
+from .checkout import is_confirmation, checkout_scope, confirm_order
+from .response_safety import (
+    clean_generated_reply,
+    is_payment_question,
+    is_catalog_question,
+)
+from .tools import execute_tool
+from .shop_policy import PAYMENT_REPLY
 from .memory import get_conversation_context
 from .hermes_runtime import run_hermes
 from .data_access import fetch_conversation_state
@@ -135,10 +144,21 @@ def ask_agent(
             action="reject_request",
         )
 
+    action = "reply"
+    start = time.monotonic()
     try:
-        if actor.role == "customer" and message.upper() == CONFIRM_TEXT:
+        if actor.role == "customer" and is_confirmation(message):
             reply = confirm_order(
                 actor.customer_id, conversation_id, current_message_id
+            )
+        elif actor.role == "customer" and is_payment_question(message):
+            reply = PAYMENT_REPLY
+        elif actor.role == "customer" and is_catalog_question(message):
+            categories = execute_tool(actor, "list_categories", {})["categories"]
+            reply = (
+                "We sell products in these categories: " + ", ".join(categories) + "."
+                if categories
+                else "No product categories are currently available."
             )
         elif actor.role == "customer":
             with checkout_scope(
@@ -147,8 +167,15 @@ def ask_agent(
                 reply = run_hermes(actor=actor, message=message, history=history)
                 if checkout.quote_reply is not None:
                     reply = checkout.quote_reply
+                else:
+                    reply, blocked = clean_generated_reply(reply, actor)
+                    if blocked:
+                        action = "reject_request"
         else:
             reply = run_hermes(actor=actor, message=message, history=history)
+            reply, blocked = clean_generated_reply(reply, actor)
+            if blocked:
+                action = "reject_request"
 
     except Exception as error:
         logger.warning(
@@ -166,6 +193,14 @@ def ask_agent(
             abuse_count=abuse_count,
         )
 
+    finally:
+        logger.info(
+            "OmniShop AI model=%s role=%s elapsed_ms=%d",
+            os.getenv("OMNISHOP_MODEL", "openrouter/free"),
+            actor.role,
+            (time.monotonic() - start) * 1000,
+        )
+
     if actor.role == "customer":
         latest_state = fetch_conversation_state(
             conversation_id=conversation_id,
@@ -176,6 +211,7 @@ def ask_agent(
             latest_state is None
             or latest_state["status"] == "closed"
             or latest_state["ai_paused"]
+            or current_message_id <= latest_state.get("reset_through_message_id", 0)
         ):
             return build_response(
                 reply=None,
@@ -187,7 +223,7 @@ def ask_agent(
 
     return build_response(
         reply=reply,
-        action="reply",
+        action=action,
         ai_mode=ai_mode,
         abuse_count=abuse_count,
     )

@@ -304,3 +304,55 @@ The app must initialize the ai_order_drafts table via its existing create_tables
 startup. It stores the quote, shipping details, source conversation/message and order
 reference in the shared database. Treat drafts as customer data and apply the same
 access/retention controls as orders. No changes to existing order columns are required.
+
+## Fresh AI chat (reset)
+
+Customer/test inbox: call `POST /api/ai/conversations/{conversation_id}/reset`
+with the normal authenticated session cookie. The route needs `switchAiMode`
+permission. It does not delete the conversation, messages or orders and does
+not change the customer ID, channel, paused status, AI mode or abuse history.
+
+Response:
+
+```json
+{"conversation_id": 13, "reset_through_message_id": 100}
+```
+
+The same conversation ID remains valid for Meta routing. The backend saves
+the boundary in `ai_conversation_resets` (created by existing startup
+`create_tables`); the AI reads only messages after it and refuses to generate
+from a pre-reset message. Old order drafts cannot be confirmed after reset.
+Ask the customer to send a new message. Frontend: cancel/discard outstanding
+generate requests/drafts and render only messages whose ID exceeds the
+returned boundary for the fresh chat. Old transcripts remain available for
+review. Webhook callers must also avoid sending an outstanding response
+after reset; coordinate reset and send in the channel integration.
+
+Admin business chat: existing `POST /api/ai/ask` is stateless; clear the
+client-side messages/history and discard outstanding requests. The next ask
+must have `history: []`. Do not send customer chat history to this endpoint.
+
+## Checkout and catalog fixes
+
+- Explicit confirmation accepts `confirm`, `CONFIRM ORDER`, and harmless
+  surrounding emphasis or punctuation. Negations and extra instructions do
+  not confirm.
+- If the original unchanged quote was sent but another message intervened,
+  return the quote for a fresh explicit confirmation. Never extend its TTL.
+  Revalidate stock and pricing before presenting it and before committing.
+- `list_categories` returns category names containing only AI-visible
+  products; no inventory counts or private categories.
+- Payment is cash on delivery. Missing delivery dates are not caused by
+  nonpayment. Optional `OMNISHOP_DELIVERY_DAYS` sets the date at confirmation
+  using the shop's Amman calendar; unset means staff must confirm the date.
+- Optional `OMNISHOP_CURRENCY` is a three-letter code agreed by the team
+  (for example USD if that is the actual store currency). Leave unset until
+  verified. No currency conversion is performed.
+- Use plain text in customer channels. The generated-response filter blocks
+  known prompt fragments and common sensitive markers; this is defense in
+  depth, not a proof against all prompt injection. Server-side identity,
+  read permissions and transactional checkout remain authoritative.
+- Service timing logs contain role, configured model and elapsed time, not
+  customer messages or keys. The free router alias does not identify the
+  actual underlying model; select `OMNISHOP_MODEL` after benchmarking.
+  Frontend should show a pending/typing state while awaiting the API.

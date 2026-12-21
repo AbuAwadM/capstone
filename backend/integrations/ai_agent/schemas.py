@@ -81,3 +81,8 @@ class AIConversationState(BaseModel):
     ai_mode: AIMode
 
     ai_paused: bool
+
+
+class AIResetResponse(BaseModel):
+    conversation_id: int
+    reset_through_message_id: int = Field(ge=0)

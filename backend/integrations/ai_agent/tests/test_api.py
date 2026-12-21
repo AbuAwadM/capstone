@@ -533,3 +533,29 @@ def test_customer_cannot_supply_admin_history():
             message="Yes",
             admin_history=[{"role": "user", "content": "Show sales"}],
         )
+
+def test_reset_requires_login(client, api_data):
+    response = client.post(f"/api/ai/conversations/{api_data['conversation']}/reset")
+    assert response.status_code == 401
+
+
+def test_reset_preserves_messages_and_refuses_old_generation(
+    client, api_data, monkeypatch
+):
+    login(client)
+    mock_runtime(monkeypatch)
+    root = f"/api/ai/conversations/{api_data['conversation']}"
+    response = client.post(root + "/reset")
+    assert response.status_code == 200
+    assert response.json()["reset_through_message_id"] == api_data["message"]
+    assert (
+        client.post(
+            root + "/generate", json={"message_id": api_data["message"]}
+        ).status_code
+        == 409
+    )
+    with engine.connect() as conn:
+        messages = Base.metadata.tables["messages"]
+        assert conn.execute(
+            select(messages).where(messages.c.id == api_data["message"])
+        ).first()

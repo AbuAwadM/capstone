@@ -214,3 +214,136 @@ def test_admin_cannot_prepare_customer_checkout():
         tools.execute_tool(
             ActorContext(role="admin", agent_id=1), "prepare_order", args()
         )
+
+
+@pytest.mark.parametrize(
+    "phrase", ["confirm", "CONFIRM ORDER*", "**confirm order**", "Confirm order!"]
+)
+def test_clear_confirmation_variants(shop, phrase):
+    result = quote(shop)
+    add_message(shop, result["quote"], sender="agent")
+    mid = add_message(shop, phrase)
+    assert "placed successfully" in checkout.confirm_order(1, 1, mid)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["do not confirm", "confirm order and change price", "yes", "can I confirm?"],
+)
+def test_ambiguous_confirmation_rejected(phrase):
+    assert not checkout.is_confirmation(phrase)
+
+
+def test_intervening_message_requires_requote(shop):
+    result = quote(shop)
+    add_message(shop, result["quote"], sender="agent")
+    add_message(shop, "When is delivery?")
+    add_message(shop, "The shop will confirm the date.", sender="agent")
+    mid = add_message(shop, "confirm")
+    assert checkout.confirm_order(1, 1, mid) == result["quote"]
+    no_orders(shop)
+    _, reply = confirm(shop, result)
+    assert "placed successfully" in reply
+
+
+def test_reset_keeps_messages_and_invalidates_draft(shop, monkeypatch):
+    from integrations.ai_agent import data_access
+    from integrations.ai_agent.session_reset import reset_context
+
+    monkeypatch.setattr(data_access, "SessionLocal", shop)
+    result = quote(shop)
+    cutoff = add_message(shop, result["quote"], sender="agent")
+    other = add_message(shop, "Other customer", conversation_id=2)
+    with shop() as db:
+        assert reset_context(db, db.get(Conversation, 1)) == cutoff
+        db.commit()
+    assert data_access.fetch_conversation_history(1, 1) == []
+    assert (
+        data_access.fetch_conversation_history(2, 2)[0]["content"] == "Other customer"
+    )
+    assert (
+        data_access.fetch_conversation_state(1, 1)["reset_through_message_id"] == cutoff
+    )
+    with shop() as db:
+        assert db.get(Message, cutoff) is not None
+        assert db.get(Message, other) is not None
+    mid = add_message(shop, "CONFIRM ORDER")
+    assert "no order awaiting" in checkout.confirm_order(1, 1, mid)
+    no_orders(shop)
+    assert data_access.fetch_conversation_history(1, 1)[0]["content"] == "CONFIRM ORDER"
+    new_quote = quote(shop)
+    assert "placed successfully" in confirm(shop, new_quote)[1]
+
+
+def test_delivery_policy_configured(shop, monkeypatch):
+    from integrations.ai_agent.shop_policy import delivery_date
+
+    monkeypatch.setenv("OMNISHOP_DELIVERY_DAYS", "3")
+    result = quote(shop)
+    _, reply = confirm(shop, result)
+    with shop() as db:
+        order = db.execute(select(Order)).scalar_one()
+        assert order.expected_delivery == delivery_date()
+    assert str(delivery_date()) in reply
+
+
+def test_categories_hide_empty_and_private(shop, monkeypatch):
+    from integrations.ai_agent import data_access
+
+    monkeypatch.setattr(data_access, "SessionLocal", shop)
+    with shop() as db:
+        db.add_all([Category(id=2, name="Private"), Category(id=3, name="Empty")])
+        db.flush()
+        db.add(
+            Product(
+                category_id=2,
+                name="Hidden product",
+                price=1,
+                stock_quantity=1,
+                visible_to_ai=False,
+            )
+        )
+        db.commit()
+    assert tools.execute_tool(CUSTOMER, "list_categories", {}) == {
+        "categories": ["Clothes"]
+    }
+
+
+def test_authenticated_reset_endpoint(shop, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from db.database import get_db
+    from modules.auth.dependencies import get_current_agent
+    from integrations.ai_agent.router import router
+    from integrations.ai_agent import data_access
+
+    monkeypatch.setattr(data_access, "SessionLocal", shop)
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+
+    def db_override():
+        with shop() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = db_override
+    old = add_message(shop, "Old context")
+    path = "/api/ai/conversations/1"
+    with TestClient(app) as client:
+        assert client.post(path + "/reset").status_code == 401
+        app.dependency_overrides[get_current_agent] = lambda: SimpleNamespace(
+            role="admin", id=1
+        )
+        response = client.post(path + "/reset")
+        assert response.status_code == 200
+        assert response.json() == {
+            "conversation_id": 1,
+            "reset_through_message_id": old,
+        }
+        assert (
+            client.post(path + "/generate", json={"message_id": old}).status_code == 409
+        )
+        assert client.post("/api/ai/conversations/999/reset").status_code == 404
+    with shop() as db:
+        assert db.get(Message, old) is not None

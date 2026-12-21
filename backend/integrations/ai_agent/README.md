@@ -152,3 +152,16 @@ Customer checkout uses the existing order service and a new ai_order_drafts tabl
 in the same PostgreSQL database, registered automatically at app startup.
 No separate database is required. See INTEGRATION_CONTRACT.md for checkout requirements.
 
+
+### Customer-chat regression fixes
+
+The agent now lists visible categories, uses cash-on-delivery policy, avoids
+customer Markdown, accepts clear checkout confirmations, and checks generated
+responses for recognizable internal instructions. A reset boundary preserves
+old messages and orders while starting fresh AI memory in the same inbox.
+See INTEGRATION_CONTRACT.md for the authenticated reset endpoint and the
+frontend/channel integration requirements.
+
+Set OMNISHOP_CURRENCY and OMNISHOP_DELIVERY_DAYS only after the shop confirms
+its currency and delivery SLA. Leave them unset otherwise. Timing is logged
+without message contents; OMNISHOP_MODEL selects a fixed model when configured.

@@ -16,6 +16,21 @@ from modules.orders.schemas import OrderOut
 from modules.customers.service import get_customer_or_404
 from modules.conversations.models import Conversation, Message
 from modules.conversations.schemas import MessageOut
+from .session_reset import reset_boundary
+
+
+def fetch_categories() -> list[str]:
+    """Return only categories containing customer-visible products."""
+    with SessionLocal() as db:
+        return [
+            name
+            for (name,) in db.query(Category.name)
+            .join(Product, Product.category_id == Category.id)
+            .filter(Product.visible_to_ai.is_(True))
+            .distinct()
+            .order_by(Category.name)
+            .all()
+        ]
 
 
 def fetch_products(
@@ -309,7 +324,10 @@ def fetch_conversation_history(
         if conversation is None:
             raise PermissionError("Conversation not available.")
 
-        statement = db.query(Message).filter(Message.conversation_id == conversation_id)
+        statement = db.query(Message).filter(
+            Message.conversation_id == conversation_id,
+            Message.id > reset_boundary(db, conversation_id),
+        )
 
         if before_message_id is not None:
             statement = statement.filter(Message.id < before_message_id)
@@ -356,4 +374,5 @@ def fetch_conversation_state(
             "status": conversation.status,
             "ai_mode": conversation.ai_mode,
             "ai_paused": conversation.ai_paused,
+            "reset_through_message_id": reset_boundary(db, conversation_id),
         }

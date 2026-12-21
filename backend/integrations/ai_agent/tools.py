@@ -19,6 +19,7 @@ from .checkout import prepare_order
 
 from .data_access import (
     fetch_products,
+    fetch_categories,
     fetch_order_status,
     fetch_customer_orders,
 )
@@ -88,6 +89,10 @@ class EmptyArgs(ToolArguments):
 
 
 TOOL_DEFINITIONS = {
+    "list_categories": (
+        EmptyArgs,
+        "List real shop categories containing customer-visible products. Use for general catalog questions.",
+    ),
     "prepare_order": (
         PrepareOrderArgs,
         "Prepare a customer order quote once the customer requests to buy and supplies "
@@ -213,6 +218,9 @@ def execute_tool(
         tool_name,
         arguments,
     )
+
+    if tool_name == "list_categories":
+        return {"categories": fetch_categories()}
 
     if tool_name == "prepare_order":
         return prepare_order(actor, args)

@@ -6,6 +6,7 @@ from db.database import SessionLocal
 from modules.conversations.models import Conversation, Message
 
 from .guardrails import detect_abuse
+from .session_reset import reset_boundary
 
 
 def verify_current_message(
@@ -33,7 +34,7 @@ def verify_current_message(
 
         stored = db.execute(statement).scalar_one_or_none()
 
-        if stored is None:
+        if stored is None or message_id <= reset_boundary(db, conversation_id):
             raise PermissionError("Message not available.")
 
         if stored.text.strip() != message.strip():

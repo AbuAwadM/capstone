@@ -31,7 +31,7 @@ def tool_names(actor):
 
 
 def test_customer_tool_count():
-    assert len(tool_names(CUSTOMER)) == 6
+    assert len(tool_names(CUSTOMER)) == 7
 
 
 def test_admin_tool_count():

@@ -9,9 +9,11 @@ from .guardrails import (
     ActorContext,
     get_allowed_tools,
     validate_message,
+    detect_prompt_injection,
 )
 
 from .prompts import build_system_prompt
+from .response_safety import leaks_instructions
 
 from .hermes_adapter import (
     register_business_tools,
@@ -107,7 +109,12 @@ def run_hermes(
         role = item.get("role")
         content = item.get("content")
 
-        if role in {"user", "assistant"} and isinstance(content, str):
+        if (
+            role in {"user", "assistant"}
+            and isinstance(content, str)
+            and not detect_prompt_injection(content)
+            and not (role == "assistant" and leaks_instructions(content, actor))
+        ):
             safe_history.append(
                 {
                     "role": role,
