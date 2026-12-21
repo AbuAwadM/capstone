@@ -80,6 +80,7 @@ function InboxSection({
               status={conversation.status}
               time={formatRelativeTime(conversation.last_message_at)}
               platform={conversation.platform}
+              isComment={conversation.is_comment}
               isSelected={conversation.id === selectedId}
               onClick={() => onSelect(conversation.id)}
             />

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { Conversation } from "@/api/conversations";
 import { conversationPath } from "@/routes/paths";
 import OptionBadge from "@/components/ui/OptionBadge";
+import Badge from "@/components/ui/Badge";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { CONVERSATION_STATUS_OPTIONS } from "@/constants/conversations";
 import { formatRelativeTime } from "@/utils/format";
@@ -37,6 +38,7 @@ function CustomerConversationList({
                 </div>
                 <div className="mt-1 flex gap-1.5">
                   <PlatformBadge platform={conversation.platform} />
+                  {conversation.is_comment && <Badge>Comment</Badge>}
                   <OptionBadge
                     options={CONVERSATION_STATUS_OPTIONS}
                     value={conversation.status}

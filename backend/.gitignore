@@ -42,3 +42,6 @@ dist/
 .vscode/
 .DS_Store
 *.db
+
+# Local copy of Hermes Agent
+vendor/
