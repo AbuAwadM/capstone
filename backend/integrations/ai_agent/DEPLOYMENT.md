@@ -68,8 +68,8 @@ in PYTHONPATH when required.
 
 For database integration tests, configure a
 separate empty PostgreSQL test database named
-omnishop_agent_test and initialize the existing
-backend models in that database.
+omnishop_agent_test and build its tables with
+`DATABASE_URL=<that database> uv run alembic upgrade head`.
 
 Set DATABASE_URL to the isolated test database
 before running the integration suite.
@@ -111,6 +111,6 @@ Optional store policy environment variables: OMNISHOP_CURRENCY (verified
 three-letter currency code) and OMNISHOP_DELIVERY_DAYS (0–365, verified delivery
 SLA). Unset values mean no currency claim and no invented delivery date.
 OMNISHOP_MODEL may select a tested fixed model; the default remains
-openrouter/free. Restart the backend so create_tables registers
-ai_conversation_resets. Never deploy the patch before reviewing current
+openrouter/free. Tables such as ai_conversation_resets come from
+the Alembic migrations (`uv run alembic upgrade head`). Never deploy the patch before reviewing current
 frontend/channel integrations and testing with an isolated database.

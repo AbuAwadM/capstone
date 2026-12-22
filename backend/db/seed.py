@@ -1,15 +1,16 @@
 """Fill the database with sample products, customers, conversations, messages and orders.
 
-Run from the backend folder:  python -m db.seed
+Local databases only: it refuses to run anywhere else (e.g. Neon), so demo data and
+the demo password never reach production. Needs the tables first.
+Run from the backend folder:  uv run alembic upgrade head && uv run python -m db.seed
 - If there are no products yet, it creates the sample categories and products.
 - If there are no conversations yet, it creates the samples below.
 - Any sample conversation that has no messages gets its sample chat,
   so a database seeded before messages existed is filled in too.
 - If there are no orders yet, it creates the sample orders for the sample customers.
-- If there are no human agents yet and the database is on this computer, it creates
-  sample human agents who can log in with the password "omnishop". Never on a remote
-  database (e.g. Neon): a known password there would let anyone in. Create the real
-  first admin there with:  python -m modules.agents.create_admin
+- If there are no human agents yet, it creates sample human agents who can log in with
+  the password "omnishop". Create the real first admin on Neon with:
+  python -m modules.agents.create_admin
 Running it again changes nothing.
 """
 
@@ -17,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 from urllib.parse import urlsplit
 
-import modules.customers.models  # noqa: F401  (registers Customer for relationships)
+import db.models  # noqa: F401  (registers every table for relationships)
 from core.config import settings
 from core.security import hash_password
 from modules.agents.models import HumanAgent
@@ -27,7 +28,7 @@ from modules.orders.models import Order, OrderItem
 from modules.orders.service import DEFAULT_DELIVERY_FEE
 from modules.products.models import Category, Product
 
-from db.database import SessionLocal, create_tables
+from db.database import NOT_MIGRATED, SessionLocal, database_is_migrated
 
 # (name, initials, platform, title, minutes since last message)
 SAMPLES = [
@@ -294,7 +295,13 @@ def seed_human_agents(db) -> None:
 
 
 def seed() -> None:
-    create_tables()
+    if not is_local_database():
+        raise SystemExit(
+            "The demo seed only runs on a local database (localhost). "
+            "Production starts empty: create the first admin with python -m modules.agents.create_admin"
+        )
+    if not database_is_migrated():
+        raise SystemExit(NOT_MIGRATED)
     db = SessionLocal()
     try:
         if db.query(Product).first() is None:
@@ -315,11 +322,6 @@ def seed() -> None:
             print("Database already has orders; skipping them.")
         if db.query(HumanAgent).first() is not None:
             print("Database already has human agents; skipping them.")
-        elif not is_local_database():
-            print(
-                "Not a local database, so no sample human agents (they share a known password). "
-                "Create the first admin with: python -m modules.agents.create_admin"
-            )
         else:
             seed_human_agents(db)
         db.commit()

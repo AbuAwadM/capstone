@@ -96,8 +96,14 @@ jobs:
           fi
           exit "$code"
 
-      # Exercises startup (create_tables), the seed script and a real
-      # request through SQLAlchemy against Postgres 17.
+      # Builds the database the way Render does, then fails if a model changed
+      # without a migration (tests/test_migrations.py checks the same thing).
+      - name: Apply migrations and check they match the models
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+      # Exercises the seed script and a real request through SQLAlchemy against Postgres 17.
       - name: Smoke test API against Postgres
         run: |
           uv run python -m db.seed

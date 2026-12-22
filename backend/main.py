@@ -1,16 +1,10 @@
 import logging
-from contextlib import asynccontextmanager
 
 # Import every module's models so SQLAlchemy knows all tables and
 # relationships (e.g. Conversation.customer -> Customer) before the first query.
-import modules.agents.models  # noqa: F401
-import modules.conversations.models  # noqa: F401
-import modules.customers.models  # noqa: F401
-import modules.orders.models  # noqa: F401
-import modules.products.models  # noqa: F401
+import db.models  # noqa: F401
 from core.config import settings
 from core.http_safety import BodyLimitMiddleware, HideWebhookQuery
-from db.database import create_tables
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from modules.agents.router import router as human_agents_router
@@ -27,12 +21,6 @@ from modules.products.router import router as products_router
 logging.getLogger("uvicorn.access").addFilter(HideWebhookQuery())
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    create_tables()
-    yield
-
-
 app = FastAPI(
     title="Omnishop",
     description="An e-commerce platform for buying and selling products online.",
@@ -41,7 +29,6 @@ app = FastAPI(
     docs_url="/docs" if settings.DEBUG else None,
     redoc_url="/redoc" if settings.DEBUG else None,
     openapi_url="/openapi.json" if settings.DEBUG else None,
-    lifespan=lifespan,
 )
 
 app.add_middleware(BodyLimitMiddleware)

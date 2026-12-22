@@ -1,0 +1,2 @@
+Database migrations (Alembic). How to make, apply and reset them: see "Database migrations" in the repo's README.md.
+env.py connects Alembic to the app; versions/ holds one file per change, applied in order.

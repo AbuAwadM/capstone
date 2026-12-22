@@ -12,7 +12,12 @@ services:
     # UV_PYTHON_DOWNLOADS=never makes uv use Render's Python (picked from
     # backend/.python-version) instead of downloading one outside the
     # deployed directory.
-    buildCommand: pip install uv && uv sync --locked --no-dev
+    # The last step brings Neon up to date (alembic upgrade head) once per deploy.
+    # If a migration fails, the deploy fails and the previous version keeps running.
+    # It's in the build because Render offers preDeployCommand only on paid plans,
+    # and in the start command it would also run on every wake-up of the free instance.
+    # DATABASE_URL must be set in the dashboard before the first deploy.
+    buildCommand: pip install uv && uv sync --locked --no-dev && .venv/bin/alembic upgrade head
     startCommand: .venv/bin/uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /health
     envVars:

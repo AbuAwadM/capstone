@@ -300,8 +300,8 @@ draft returns the existing order instead of charging inventory again. Existing o
 status and payment rules are unchanged (pending, unpaid). Exact inventory quantities
 are never included in customer checkout errors. Only visible products may be ordered.
 
-The app must initialize the ai_order_drafts table via its existing create_tables
-startup. It stores the quote, shipping details, source conversation/message and order
+The ai_order_drafts table is created by the Alembic migrations
+(`backend/migrations/`). It stores the quote, shipping details, source conversation/message and order
 reference in the shared database. Treat drafts as customer data and apply the same
 access/retention controls as orders. No changes to existing order columns are required.
 
@@ -319,8 +319,8 @@ Response:
 ```
 
 The same conversation ID remains valid for Meta routing. The backend saves
-the boundary in `ai_conversation_resets` (created by existing startup
-`create_tables`); the AI reads only messages after it and refuses to generate
+the boundary in `ai_conversation_resets` (created by the Alembic
+migrations); the AI reads only messages after it and refuses to generate
 from a pre-reset message. Old order drafts cannot be confirmed after reset.
 Ask the customer to send a new message. Frontend: cancel/discard outstanding
 generate requests/drafts and render only messages whose ID exceeds the

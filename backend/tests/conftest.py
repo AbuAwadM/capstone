@@ -2,11 +2,14 @@
 
 - Tests use their own database, "<your database>_test" (e.g. omnishop_test), created
   on the same Postgres server if it doesn't exist. Your development data is never touched.
+- Its tables are built by the Alembic migrations, as on Neon, so tests run against
+  the real structure (tests/test_migrations.py checks it matches the models).
 - Each test runs inside a transaction that is rolled back afterwards, so tests start
   from an empty database and don't affect each other, even though the code commits.
 """
 
 import os
+from pathlib import Path
 
 # Set before the app's settings are read. Tests talk to http://testserver, where an
 # HTTPS-only cookie would never be sent back.
@@ -14,9 +17,11 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret-key-not-used-anywhere-else
 os.environ["COOKIE_SECURE"] = "false"
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from core.config import settings  # noqa: E402
 from core.security import hash_password  # noqa: E402
-from db.database import Base, _normalize_url, get_db  # noqa: E402
+from db.database import _normalize_url, get_db  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402  (also registers every model)
 from modules.agents.models import HumanAgent  # noqa: E402
@@ -26,6 +31,15 @@ from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 PASSWORD = "correct-horse-battery"
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def alembic_config(connection) -> Config:
+    """Alembic, pointed at this connection instead of DATABASE_URL."""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["connection"] = connection
+    config.attributes["configure_logger"] = False  # keep pytest's own logging
+    return config
 
 
 def _test_database_url():
@@ -47,9 +61,12 @@ def engine():
     admin_engine.dispose()
 
     engine = create_engine(url)
-    # Start from the current models every run; this database only holds test data.
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    # Start empty every run (this database only holds test data), then build it
+    # with the migrations, exactly as production is built.
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+        command.upgrade(alembic_config(conn), "head")
     yield engine
     engine.dispose()
 

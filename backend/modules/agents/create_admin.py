@@ -15,12 +15,9 @@ import getpass
 import sys
 
 # Register every model, so SQLAlchemy can set up the relationships between them.
-import modules.conversations.models  # noqa: F401
-import modules.customers.models  # noqa: F401
-import modules.orders.models  # noqa: F401
-import modules.products.models  # noqa: F401
+import db.models  # noqa: F401
 from core.security import hash_password
-from db.database import SessionLocal, create_tables
+from db.database import NOT_MIGRATED, SessionLocal, database_is_migrated
 from pydantic import BaseModel, ValidationError
 
 from modules.agents.models import HumanAgent
@@ -40,6 +37,11 @@ def main() -> int:
     parser.add_argument("email", help="Their login email")
     args = parser.parse_args()
 
+    # Checked first, so you don't type a password only to be told the tables are missing.
+    if not database_is_migrated():
+        print(NOT_MIGRATED, file=sys.stderr)
+        return 1
+
     password = getpass.getpass("Password (at least 8 characters): ")
     if getpass.getpass("Repeat the password: ") != password:
         print("The passwords don't match.", file=sys.stderr)
@@ -50,7 +52,6 @@ def main() -> int:
         print(error, file=sys.stderr)
         return 1
 
-    create_tables()
     db = SessionLocal()
     try:
         if db.query(HumanAgent).filter(HumanAgent.email == admin.email).first() is not None:

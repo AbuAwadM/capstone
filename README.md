@@ -16,12 +16,12 @@ OmniShop is a dashboard for a small online shop. Its main page is the **Agent Co
 - Routing in `frontend/src/routes/` (`AppRouter`, `paths`, `ProtectedRoute`). Unknown URLs go to `/login`.
 - Dashboard with insight cards built from `dummyInsightsData.json`.
 - Agent Console with three columns (Inbox 25% | Conversation 50% | Info 25%). The Inbox has a search bar and **loads conversations from the backend** through `frontend/src/api/conversations.ts`.
-- Backend: `GET /api/conversations` and `GET /health`, with `Customer`, `CustomerIdentity` and `Conversation` models. Tables are created on startup and `db/seed.py` adds sample data.
+- Backend: `GET /api/conversations` and `GET /health`, with `Customer`, `CustomerIdentity` and `Conversation` models. Tables are built by Alembic migrations ([Database migrations](#database-migrations-alembic)), and `db/seed.py` adds optional demo data on a local database.
 - CI/CD with GitHub Actions: Vercel + Render + Neon, deployed automatically on merge to `main`.
 
 **Still dummy data or empty:** the Info panel, Products, Orders, Settings, the AI agents on the Agents page, the AI agent and Telegram. Messenger and Instagram messages and replies work with real Meta events through a local tunnel (tested 19 December 2026). WhatsApp and comments are tested with simulated events only. Nothing is on Render yet. What's on hold is listed in [Postponed](#postponed-comments-and-publishing).
 
-**Next:** Alembic migrations (see [Database](#database)), an AI agents backend (the Agents page still shows sample AI agents), and the Meta webhooks on Render ([guide](#step-15--run-a-public-test-webhook-receiver-on-your-computer-free)).
+**Next:** an AI agents backend (the Agents page still shows sample AI agents), and the Meta webhooks on Render ([guide](#step-15--run-a-public-test-webhook-receiver-on-your-computer-free)).
 
 **Meta channels (Facebook, Instagram, Messenger):** a beginner's setup guide, from a new Gmail account to fully tested webhooks, is in [Meta channels setup guide](#meta-channels-setup-guide-facebook-instagram-messenger) at the end of this README.
 
@@ -39,9 +39,10 @@ capstone/
 │       ├── context/ hooks/ types/ utils/ constants/ styles/
 │   └── vercel.json      sends /api/* to Render, falls back to index.html for BrowserRouter
 ├── backend/             FastAPI app (uv project)
-│   ├── main.py          app, CORS, lifespan (creates tables), /health
+│   ├── main.py          app, CORS, /health
 │   ├── core/            config (settings from .env), security, exceptions
-│   ├── db/              engine/session (database.py), seed.py
+│   ├── db/              engine/session (database.py), models.py (every table), seed.py (local demo data)
+│   ├── migrations/      Alembic: env.py and versions/ (one file per table change)
 │   ├── modules/         one folder per feature: models, schemas, service, router
 │   ├── integrations/    AI agent and channels (whatsapp, instagram, facebook, telegram); WhatsApp, Instagram and Facebook work, the rest are placeholders
 │   ├── scripts/         simulate_webhook.py: pretend Meta events for local testing
@@ -65,12 +66,13 @@ docker compose up -d          # from the repo root; Postgres on localhost:5432 (
 cd backend
 cp -n .env.example .env       # first time only; -n never overwrites an existing .env
 uv sync                       # installs dependencies into backend/.venv
-uv run python -m db.seed      # first time only: sample products, conversations, orders and human agents
+uv run alembic upgrade head   # creates the tables; run it again after pulling new migrations
+uv run python -m db.seed      # optional, first time only: demo products, conversations, orders and human agents
 uv run python main.py         # http://localhost:8000, API docs at /docs (only with DEBUG=True)
 ```
 With uv you don't activate the venv; `uv run` uses `backend/.venv` automatically.
 
-The backend needs a `SECRET_KEY` in `.env` (at least 32 characters; it signs the login cookies). `.env.example` shows how to generate one. On a local database the seed adds sample human agents: log in as `admin@omnishop.example` with the password `omnishop`. On any other database (e.g. Neon), create the first admin with `uv run python -m modules.agents.create_admin "Full Name" email@example.com`.
+The backend needs a `SECRET_KEY` in `.env` (at least 32 characters; it signs the login cookies). `.env.example` shows how to generate one. If you ran the demo seed, log in as `admin@omnishop.example` with the password `omnishop` (local only). Otherwise create your admin with `uv run python -m modules.agents.create_admin "Full Name" email@example.com`; on Neon that's the only way (see [The production database](#the-production-database-neon)).
 
 Backend tests use their own `omnishop_test` database on the same Postgres, created automatically, so they never touch your data: `cd backend && uv run pytest tests`.
 
@@ -123,7 +125,7 @@ The frontend needs no env vars: Vite proxies `/api` to `localhost:8000`.
 docker compose up -d                                   # 1. Postgres (repo root)
 ```
 ```bash
-cd backend && uv sync && uv run python -m db.seed && uv run python main.py   # 2. backend
+cd backend && uv sync && uv run alembic upgrade head && uv run python main.py   # 2. backend
 ```
 ```bash
 cd frontend && npm install && npm run dev             # 3. frontend
@@ -151,19 +153,52 @@ Open http://localhost:5173 (log in), http://localhost:8000/health and http://loc
 
 `DATABASE_URL` can be any Postgres URL. `postgres://` and `postgresql://` URLs from hosting providers are switched to the `psycopg` (v3) driver automatically. SQLAlchemy is still used as the ORM; Postgres only replaced SQLite as the database.
 
-### Update the production database (Neon)
+### Database migrations (Alembic)
 
-Run this from `backend/` on your own computer. It points the seed script at Neon for this one command and leaves your `.env` unchanged:
+Every table and column comes from the migrations in `backend/migrations/versions/`, applied in order by [Alembic](https://alembic.sqlalchemy.org/). The app never creates tables itself. The database records which migrations it has (in the `alembic_version` table), so `alembic upgrade head` only applies the missing ones.
 
+All commands run from `backend/`.
+
+**Change the tables** (add a model, a column, an index...):
 ```bash
-cd backend
-DATABASE_URL="<Neon connection string>" uv run python -m db.seed
+# 1. Edit the model in modules/<area>/models.py. A model in a new file must also be imported in db/models.py.
+uv run alembic revision --autogenerate -m "add store settings"   # 2. writes migrations/versions/<date>_<id>_add_store_settings.py
+uv run alembic upgrade head                                      # 3. apply it to your local database
+uv run pytest tests                                              # 4. includes tests/test_migrations.py
+```
+- **Always read the new file before committing it.** Autogenerate guesses: it sees a renamed column as "drop + add" (which deletes the data), and it doesn't notice every change. Fix it by hand, e.g. with `op.alter_column(..., new_column_name=...)`.
+- Adding a required (`nullable=False`) column to a table that has rows needs a default for the existing rows: give the column a `server_default`, or add it as nullable, fill it, then make it required in a second step.
+- Commit the model change and its migration together. CI fails (`alembic check` and `tests/test_migrations.py`) if a model changed without a migration.
+- Never edit a migration that has already been deployed to Neon; add a new one instead.
+
+**Other commands:**
+```bash
+uv run alembic current        # which migration this database is on
+uv run alembic history        # every migration, newest first
+uv run alembic downgrade -1   # undo the last migration (local only; it can delete data)
+uv run alembic check          # does any model differ from the migrations?
 ```
 
-- Get the string in **Neon → your project → Connect**, with **Connection pooling off** (no `-pooler` in the host). It's the same value as `DATABASE_URL` in Render.
-- **Keep the double quotes.** The string contains `?` and `&`, which break the command without them.
-- Expected output on an empty database: several lines, including `Seeded 8 conversations.` Anything that already has data is skipped, with a line such as `Database already has conversations; skipping them.` It never creates the sample logins on a remote database.
-- The command reads the other settings from `backend/.env`. Without a `.env`, add `ALLOWED_ORIGINS=x` before `uv run`.
+**Reset your local database** (deletes everything in it, then rebuilds the tables; add demo data if you want):
+```bash
+docker compose exec db psql -U omnishop -d omnishop -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION omnishop;"
+cd backend
+uv run alembic upgrade head
+uv run python -m db.seed      # optional demo data; local databases only
+```
+
+### The production database (Neon)
+
+- **Migrations run by themselves:** the last step of Render's build (`render.yaml`) is `alembic upgrade head`, once per deploy. If a migration fails, the deploy fails and the previous version keeps running. (Render's pre-deploy command would be the usual place, but it's only on paid plans.)
+- **The first admin:** Neon starts empty. Create your admin once, from your own computer:
+  ```bash
+  cd backend
+  DATABASE_URL="<Neon connection string>" uv run python -m modules.agents.create_admin "Full Name" email@example.com
+  ```
+  Everyone else is invited from the Agents page.
+- **No demo data on Neon:** `db.seed` refuses to run on anything but a local database.
+- To apply migrations by hand (e.g. before the first deploy): `DATABASE_URL="<Neon connection string>" uv run alembic upgrade head`.
+- Get the string in **Neon → your project → Connect**, with **Connection pooling off** (no `-pooler` in the host). It's the same value as `DATABASE_URL` in Render. **Keep the double quotes**: the string contains `?` and `&`. The commands read the other settings from `backend/.env`; without a `.env`, add `ALLOWED_ORIGINS=x SECRET_KEY=<32+ characters>` before `uv run`.
 - Never commit the connection string or paste it anywhere public; it contains the database password.
 
 | Error | Fix |
@@ -171,10 +206,7 @@ DATABASE_URL="<Neon connection string>" uv run python -m db.seed
 | `password authentication failed` | The string was copied incompletely; copy it again |
 | `zsh: no matches found` / `parse error` | The double quotes are missing |
 | `could not translate host name` | Check your internet connection or the string |
-
-### Schema changes (not automated yet)
-
-On startup the backend runs `create_all`, which **only creates missing tables**. If you add, rename or remove a column on an existing table, Neon will **not** be updated. Setting up Alembic migrations is the planned fix; it was started and then stopped, so nothing is in place yet. Until then, a schema change on an existing table has to be applied to Neon by hand.
+| `The database has no tables yet` | Run `uv run alembic upgrade head` first |
 
 ## Deployment (CI/CD)
 
@@ -182,7 +214,7 @@ Everything deploys through GitHub Actions. Vercel's Git deploys and Render's aut
 
 | When you... | What happens |
 |---|---|
-| Open a pull request | **CI** (`ci.yml`): frontend lint and build; backend `uv sync --locked`, pytest, and a smoke test against a real Postgres 17 that seeds data and expects 8 conversations |
+| Open a pull request | **CI** (`ci.yml`): frontend lint and build; backend `uv sync --locked`, pytest, `alembic upgrade head` + `alembic check` (fails if a model changed without a migration), and a smoke test against a real Postgres 17 that seeds data and expects 8 conversations |
 | Merge to `main` | **Deploy** (`deploy.yml`): CI first, then **only the apps that changed**, backend (Render) before frontend (Vercel), then checks against the live site |
 | Want to redeploy with no code change | **Actions → Deploy → Run workflow** (deploys both). It deploys **the branch you pick there**, so choose `main`. |
 | Wait a month | Dependabot opens update PRs. Merge them when CI is green |
