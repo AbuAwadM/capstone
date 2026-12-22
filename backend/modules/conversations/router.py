@@ -2,12 +2,13 @@ from typing import Annotated
 
 import httpx
 from db.database import get_db
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
-from integrations.channels import facebook, instagram, whatsapp
 from modules.auth.dependencies import LOGGED_IN, CurrentAgent, permissions_for
 from modules.conversations.models import Conversation, Message, ProcessedWebhook, utc_now
+from modules.conversations.service import CHANNELS, TEST_CUSTOMER_ID, auto_reply
+from modules.customers.service import get_or_create_from_channel
 from modules.conversations.schemas import (
     ConversationDetail,
     ConversationOut,
@@ -17,13 +18,6 @@ from modules.conversations.schemas import (
 )
 
 DbSession = Annotated[Session, Depends(get_db)]
-
-# The channels staff can reply on: how to send, and the name shown in errors.
-CHANNELS = {
-    "whatsapp": (whatsapp, "WhatsApp"),
-    "facebook": (facebook, "Messenger"),
-    "instagram": (instagram, "Instagram"),
-}
 
 # Every human agent can reply to customers, so a login is all the inbox needs.
 router = APIRouter(
@@ -45,6 +39,47 @@ def list_conversations(db: DbSession, customer_id: int | None = None):
     if customer_id is not None:
         query = query.filter(Conversation.customer_id == customer_id)
     return query.order_by(Conversation.last_message_at.desc()).all()
+
+
+@router.post("/test-customer", response_model=ConversationOut)
+def get_test_conversation(db: DbSession):
+    """The Test Customer's chat (made the first time): try the AI as if you were a customer."""
+    customer = get_or_create_from_channel(db, "test", TEST_CUSTOMER_ID, "Test Customer")
+    db.flush()
+    conversation = (
+        db.query(Conversation)
+        .filter_by(customer_id=customer.id, platform="test")
+        .order_by(Conversation.id)
+        .first()
+    )
+    if conversation is None:
+        conversation = Conversation(
+            customer=customer, title="Test Customer", platform="test", ai_mode="auto_send"
+        )
+        db.add(conversation)
+    db.commit()
+    return conversation
+
+
+@router.post(
+    "/{conversation_id}/customer-messages", response_model=MessageOut, status_code=201
+)
+def add_test_customer_message(
+    conversation_id: int, body: MessageCreate, db: DbSession, background: BackgroundTasks
+):
+    """Write as the Test Customer: saved as their message, then the AI may answer."""
+    conversation = db.get(Conversation, conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if conversation.platform != "test":
+        raise HTTPException(status_code=400, detail="Only the Test Customer's chat")
+    message = Message(conversation_id=conversation.id, sender="customer", text=body.text)
+    conversation.last_message_at = utc_now()
+    conversation.status = "open"
+    db.add(message)
+    db.commit()
+    background.add_task(auto_reply, conversation.id)
+    return message
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetail)

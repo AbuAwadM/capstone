@@ -2,9 +2,15 @@ import { useEffect, useRef } from "react";
 import type { Message } from "@/api/conversations";
 import { formatRelativeTime } from "@/utils/format";
 
-function MessageBubble({ message }: { message: Message }) {
-  // The shop's replies sit on the right, the customer's on the left.
-  const isAgent = message.sender === "agent";
+function MessageBubble({
+  message,
+  sendAsCustomer,
+}: {
+  message: Message;
+  sendAsCustomer: boolean;
+}) {
+  // Your own messages sit on the right: the shop's, or the customer's when you write as them.
+  const isAgent = (message.sender === "agent") !== sendAsCustomer;
 
   return (
     <div className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}>
@@ -27,9 +33,11 @@ function MessageBubble({ message }: { message: Message }) {
 interface ChatBodyProps {
   messages: Message[] | undefined; // oldest first; undefined = still loading
   error: string | null;
+  /** You write as the customer (Test Customer), so their messages are yours. */
+  sendAsCustomer?: boolean;
 }
 
-function ChatBody({ messages, error }: ChatBodyProps) {
+function ChatBody({ messages, error, sendAsCustomer = false }: ChatBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Keep the newest message in view when a chat opens or a reply is sent.
@@ -51,7 +59,11 @@ function ChatBody({ messages, error }: ChatBodyProps) {
         <p className="text-center text-sm text-gray-500">No messages yet.</p>
       ) : (
         messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble
+            key={message.id}
+            message={message}
+            sendAsCustomer={sendAsCustomer}
+          />
         ))
       )}
     </div>

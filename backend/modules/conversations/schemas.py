@@ -6,7 +6,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 # Allowed values for the string columns in models.py.
 # The database stores plain strings; these types reject anything else
 # before it reaches the database.
-Platform = Literal["whatsapp", "instagram", "facebook", "telegram"]
+# "test": the Agent Console's Test Customer, who exists only in this app.
+Platform = Literal["whatsapp", "instagram", "facebook", "telegram", "test"]
 ConversationStatus = Literal["open", "pending", "closed"]
 AIMode = Literal["review_first", "auto_send"]
 Sender = Literal["customer", "agent"]

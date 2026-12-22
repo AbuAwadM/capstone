@@ -88,6 +88,65 @@ cd frontend && npm run lint && npm run build
 cd backend && uv run pytest tests
 ```
 
+## Run everything locally (AI replies + Meta DMs)
+
+The steps above plus the AI agent and Meta, so a real DM gets an AI reply.
+
+**1. Prerequisites**
+- Docker, [uv](https://docs.astral.sh/uv/), Node 20.19+ (the team uses 24).
+- A free [OpenRouter key](https://openrouter.ai/keys).
+- The Hermes agent runtime installed where the backend runs: see [backend/integrations/ai_agent/DEPLOYMENT.md](backend/integrations/ai_agent/DEPLOYMENT.md). ⚠️ `backend/vendor/` is gitignored and `uv sync` doesn't install Hermes, so without that step every AI call answers **503**. (Questions such as "What do you sell?" or about payment are answered by built-in rules and still work.)
+- A Meta app, Page and Instagram account: follow the [Meta channels setup guide](#meta-channels-setup-guide-facebook-instagram-messenger) below.
+
+**2. Environment variables** (`backend/.env`, copied from `.env.example`; never commit real values)
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection; the example matches `docker compose`. |
+| `API_PREFIX` | Where routes live; keep `/api` (Vite proxies it). |
+| `DEBUG` | `True` shows `/docs` locally. |
+| `ALLOWED_ORIGINS` | Frontend origins allowed by CORS, comma-separated. |
+| `SECRET_KEY` | Signs login cookies; 32+ random characters. |
+| `COOKIE_SECURE` | `False` for local `http://`. |
+| `OPENROUTER_API_KEY` | The AI's model provider key. Empty = AI answers 503. |
+| `HERMES_HOME` | Private folder with Hermes' `config.yaml` (see DEPLOYMENT.md). |
+| `OMNISHOP_MODEL` | Optional fixed model; empty = `openrouter/free`. |
+| `META_APP_SECRET` | Checks the `X-Hub-Signature-256` of Messenger/Instagram webhooks. |
+| `META_VERIFY_TOKEN` | Any text you choose; Meta echoes it when you save the Callback URL. |
+| `FACEBOOK_PAGE_ACCESS_TOKEN` | Page token: sends Messenger/Instagram replies and reads names. |
+| `WHATSAPP_*` | WhatsApp is receive-only; leave empty unless you test it. |
+
+The frontend needs no env vars: Vite proxies `/api` to `localhost:8000`.
+
+**3. Start, in order**
+```bash
+docker compose up -d                                   # 1. Postgres (repo root)
+```
+```bash
+cd backend && uv sync && uv run python -m db.seed && uv run python main.py   # 2. backend
+```
+```bash
+cd frontend && npm install && npm run dev             # 3. frontend
+```
+Open http://localhost:5173 (log in), http://localhost:8000/health and http://localhost:8000/docs.
+
+**4. Meta tunnel**: start it as in [15d](#15d-start-the-tunnel-in-a-second-terminal-window) (`ngrok http 8000 --traffic-policy-file ~/omnishop-ngrok-policy.yml`, or the [Cloudflare fallback](#15f-only-if-meta-rejects-the-ngrok-address) `cloudflared tunnel --url http://localhost:8000`). Then in the Meta dashboard:
+- Callback URLs: `https://<tunnel>/api/webhooks/facebook` and `https://<tunnel>/api/webhooks/instagram`, with your `META_VERIFY_TOKEN`.
+- Subscribe to **`messages`** (Steps [16](#step-16--connect-the-page-webhooks-messenger-and-facebook-comments)–[17](#step-17--connect-the-instagram-webhooks-dms-and-comments)).
+- ngrok's free domain stays the same across restarts. A Cloudflare quick tunnel gets a **new URL every restart**, so you must save the Callback URLs again each time.
+
+**5. How to test**
+1. **AI Assistant** (pinned at the top of the Agent Console inbox, admins only): ask "Which products are low on stock?"; follow-ups carry the chat history.
+2. **Test Customer** (pinned below it): what you type is saved as the *customer's* message, and the AI answers in the thread within a few seconds. Its chat starts in Auto-Send.
+3. **Real DM**: message the Page from a tester account. The conversation appears in the inbox. Switch it to **Auto-Send** in the header. The AI answers only in Auto-Send, never when paused, closed, in Review First or on a comment. Your next DM gets an AI reply on Messenger/Instagram.
+   Without Meta: `META_APP_SECRET=local-test uv run python -m scripts.simulate_webhook messenger-dm` (backend started with the same secret).
+
+**6. Troubleshooting**
+- **403 on verify**: the token in the dashboard isn't exactly `META_VERIFY_TOKEN`, or the backend wasn't restarted after editing `.env`.
+- **403 "Wrong signature" on POST**: `META_APP_SECRET` isn't this app's secret (App settings → Basic), or something re-encoded the body.
+- **No AI reply**: the conversation is paused, closed or not in Auto-Send, or the AI isn't configured (no `OPENROUTER_API_KEY`/`HERMES_HOME`, Hermes not installed). The backend log says `Auto-reply skipped for conversation N: …` with the reason.
+- **Nothing arrives**: the tunnel stopped or its URL changed. Restart it, update the Callback URLs, then check [M4 — Troubleshooting](#m4--troubleshooting).
+
 ## Database
 
 `DATABASE_URL` can be any Postgres URL. `postgres://` and `postgresql://` URLs from hosting providers are switched to the `psycopg` (v3) driver automatically. SQLAlchemy is still used as the ORM; Postgres only replaced SQLite as the database.

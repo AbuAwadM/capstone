@@ -2,6 +2,8 @@
 import { apiFetch } from "./client";
 
 export type Platform = "whatsapp" | "instagram" | "facebook" | "telegram";
+/** "test": the Agent Console's Test Customer, who exists only in this app (no channel). */
+export type ConversationPlatform = Platform | "test";
 export type ConversationStatus = "open" | "pending" | "closed";
 export type AIMode = "review_first" | "auto_send";
 
@@ -14,7 +16,7 @@ export interface CustomerSummary {
 export interface Conversation {
   id: number;
   title: string;
-  platform: Platform;
+  platform: ConversationPlatform;
   status: ConversationStatus;
   ai_mode: AIMode;
   ai_paused: boolean;
@@ -82,6 +84,16 @@ async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown)
 /** Sends a reply to the customer on their channel. */
 export function postMessage(id: number, text: string) {
   return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text });
+}
+
+/** The Test Customer's chat; the backend makes it the first time. */
+export function ensureTestConversation() {
+  return sendJson<Conversation>("POST", `${BASE_URL}/test-customer`, {});
+}
+
+/** Writes in the Test Customer's chat as the customer; the AI answers in Auto-Send. */
+export function postCustomerMessage(id: number, text: string) {
+  return sendJson<Message>("POST", `${BASE_URL}/${id}/customer-messages`, { text });
 }
 
 /** Saves changes from the conversation header, e.g. Resolve. */

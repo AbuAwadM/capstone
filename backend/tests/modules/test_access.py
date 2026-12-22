@@ -32,6 +32,8 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/webhooks/instagram"): PUBLIC,  # checked by the verify token
     ("POST", "/api/webhooks/instagram"): PUBLIC,  # checked by Meta's signature
     ("PATCH", "/api/conversations/{conversation_id}"): LOGIN,
+    ("POST", "/api/conversations/test-customer"): LOGIN,
+    ("POST", "/api/conversations/{conversation_id}/customer-messages"): LOGIN,
     ("GET", "/api/customers"): "viewCustomers",
     ("GET", "/api/customers/{customer_id}"): "viewCustomers",
     ("GET", "/api/orders"): "viewOrders",
@@ -55,6 +57,11 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/api/human-agents/{agent_id}/invite-link"): ADMIN,
     ("PATCH", "/api/human-agents/{agent_id}"): ADMIN,
     ("DELETE", "/api/human-agents/{agent_id}"): ADMIN,
+    ("POST", "/api/ai/ask"): ADMIN,
+    ("POST", "/api/ai/conversations/{conversation_id}/generate"): LOGIN,
+    ("PATCH", "/api/ai/conversations/{conversation_id}/mode"): "switchAiMode",
+    ("PATCH", "/api/ai/conversations/{conversation_id}/pause"): "switchAiMode",
+    ("POST", "/api/ai/conversations/{conversation_id}/reset"): "switchAiMode",
 }
 
 

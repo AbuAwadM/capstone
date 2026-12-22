@@ -25,6 +25,11 @@ export function canOpen(agent: CurrentAgent, path: string): boolean {
   return agent.permissions.includes(access.permission);
 }
 
+/** The AI Assistant pin in the Agent Console. The backend allows /api/ai/ask to admins only. */
+export function canUseAiAssistant(agent: CurrentAgent | null | undefined): boolean {
+  return agent?.role === "admin";
+}
+
 /** Where to land after logging in: the dashboard if they can see it, else the Agent Console. */
 export function homePath(agent: CurrentAgent): string {
   return canOpen(agent, PATHS.dashboard) ? PATHS.dashboard : PATHS.agentConsole;

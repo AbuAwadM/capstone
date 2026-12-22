@@ -32,3 +32,7 @@ dev = [
     "pytest>=8",
 ]
 
+
+[tool.pytest.ini_options]
+# Only our own tests: vendor/hermes-agent ships thousands of its own.
+testpaths = ["tests", "integrations/ai_agent/tests"]

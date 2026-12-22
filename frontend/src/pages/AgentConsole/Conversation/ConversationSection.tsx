@@ -49,7 +49,11 @@ function ConversationSection({
   return (
     <div className="col-span-2 flex flex-col min-h-0 bg-white rounded-lg shadow overflow-hidden">
       <ConversationHeader conversation={conversation} onUpdate={onUpdate} />
-      <ChatBody messages={messages} error={messagesError} />
+      <ChatBody
+        messages={messages}
+        error={messagesError}
+        sendAsCustomer={conversation.platform === "test"}
+      />
       <ConversationComposer
         // ai_mode is kept while the AI is paused, so ai_paused decides first.
         mode={conversation.ai_paused ? "human" : conversation.ai_mode}
@@ -62,6 +66,7 @@ function ConversationSection({
         onEditAiDraft={onEditAiDraft}
         onRegenerateAiDraft={onRegenerateAiDraft}
         onDiscardAiDraft={onDiscardAiDraft}
+        sendAsCustomer={conversation.platform === "test"}
       />
     </div>
   );

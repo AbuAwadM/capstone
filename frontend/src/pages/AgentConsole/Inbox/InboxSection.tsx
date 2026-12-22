@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Conversation, ConversationStatus } from "@/api/conversations";
 import ButtonGroup from "@/components/ui/ButtonGroup";
 import SearchBar from "@/components/ui/SearchBar";
@@ -15,6 +16,8 @@ interface InboxSectionProps {
   onQueryChange: (query: string) => void;
   statusFilter: ConversationStatus | null; // null = all statuses
   onStatusFilterChange: (status: ConversationStatus | null) => void;
+  /** Fixed items above the list (AI Assistant, Test Customer); search doesn't hide them. */
+  pinned?: ReactNode;
 }
 
 function InboxSection({
@@ -27,6 +30,7 @@ function InboxSection({
   onQueryChange,
   statusFilter,
   onStatusFilterChange,
+  pinned,
 }: InboxSectionProps) {
   const search = query.trim().toLowerCase();
   const filteredConversations = conversations.filter(
@@ -67,6 +71,12 @@ function InboxSection({
           ]}
         />
       </header>
+
+      {pinned && (
+        <ul className="shrink-0 space-y-1 border-b border-gray-200 p-2">
+          {pinned}
+        </ul>
+      )}
 
       <ul className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
         {filteredConversations.map((conversation) => (

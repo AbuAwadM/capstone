@@ -19,6 +19,8 @@ interface ConversationComposerProps {
   onEditAiDraft: () => void;
   onRegenerateAiDraft: () => void;
   onDiscardAiDraft: () => void;
+  /** Test Customer: you write as the customer, and the AI answers you. */
+  sendAsCustomer?: boolean;
 }
 
 function ConversationComposer({
@@ -32,11 +34,12 @@ function ConversationComposer({
   onEditAiDraft,
   onRegenerateAiDraft,
   onDiscardAiDraft,
+  sendAsCustomer = false,
 }: ConversationComposerProps) {
   const trimmed = text.trim();
 
   // Auto-Send: the AI replies on its own, so there's nothing to type here.
-  if (mode === "auto_send") {
+  if (mode === "auto_send" && !sendAsCustomer) {
     return (
       <div className="shrink-0 border-t border-gray-200 px-4 py-3">
         <div className="flex items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
@@ -78,7 +81,7 @@ function ConversationComposer({
 
   return (
     <div className="shrink-0 border-t border-gray-200 px-4 py-3">
-      {mode === "review_first" && aiDraft && (
+      {mode === "review_first" && aiDraft && !sendAsCustomer && (
         <AiDraftCard
           text={aiDraft}
           onSend={onSendAiDraft}
@@ -102,7 +105,9 @@ function ConversationComposer({
           onChange={(event) => onTextChange(event.target.value)}
           onKeyDown={handleKeyDown}
           aria-label="Reply"
-          placeholder="Type a message..."
+          placeholder={
+            sendAsCustomer ? "Write as the customer..." : "Type a message..."
+          }
           className="field-sizing-content max-h-32 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none"
         />
         <button

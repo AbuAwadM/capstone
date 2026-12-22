@@ -1,4 +1,4 @@
-import type { ConversationStatus, Platform } from "@/api/conversations";
+import type { ConversationPlatform, ConversationStatus } from "@/api/conversations";
 import Avatar from "@/components/ui/Avatar";
 import Badge from "@/components/ui/Badge";
 import OptionBadge from "@/components/ui/OptionBadge";
@@ -9,7 +9,8 @@ interface InboxItemProps {
   profilePicture: string;
   sender: string;
   time: string;
-  platform: Platform;
+  /** Left out for the AI Assistant pin, which isn't a customer chat. */
+  platform?: ConversationPlatform;
   /** Conversation status (open, pending, closed), shown next to the platform. */
   status?: ConversationStatus;
   /** Adds a "Comment" label: a public comment on a post, not a private chat. */
@@ -36,7 +37,7 @@ function InboxItem({
         <div className="flex min-w-0 flex-col items-start gap-1">
           <span className="text-sm font-medium text-gray-900">{sender}</span>
           <div className="flex flex-wrap items-center gap-1">
-            <PlatformBadge platform={platform} />
+            {platform && <PlatformBadge platform={platform} />}
             {isComment && <Badge>Comment</Badge>}
             {status && (
               <OptionBadge
