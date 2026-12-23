@@ -5,9 +5,14 @@ Every other human agent is invited from the Agents page. Run from the backend fo
     uv run python -m modules.agents.create_admin "Full Name" name@example.com
 
 It asks for the password twice and never prints it. To create the admin on the
-production database, point this one command at it, as with the seed script:
+production database, point this one command at it:
 
     DATABASE_URL="<Neon connection string>" uv run python -m modules.agents.create_admin ...
+
+For scripts with no keyboard (CI), --password-stdin reads the password from the
+first line of standard input instead, so it never appears in the command:
+
+    printf '%s\n' "$PASSWORD" | uv run python -m modules.agents.create_admin --password-stdin "CI Admin" ci@example.com
 """
 
 import argparse
@@ -35,6 +40,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Create an active admin.")
     parser.add_argument("name", help='Full name, e.g. "Rana Saleh"')
     parser.add_argument("email", help="Their login email")
+    parser.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read the password from the first line of standard input (for scripts)",
+    )
     args = parser.parse_args()
 
     # Checked first, so you don't type a password only to be told the tables are missing.
@@ -42,10 +52,13 @@ def main() -> int:
         print(NOT_MIGRATED, file=sys.stderr)
         return 1
 
-    password = getpass.getpass("Password (at least 8 characters): ")
-    if getpass.getpass("Repeat the password: ") != password:
-        print("The passwords don't match.", file=sys.stderr)
-        return 1
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        password = getpass.getpass("Password (at least 8 characters): ")
+        if getpass.getpass("Repeat the password: ") != password:
+            print("The passwords don't match.", file=sys.stderr)
+            return 1
     try:
         admin = NewAdmin(name=args.name, email=args.email, password=password)
     except ValidationError as error:

@@ -1,6 +1,6 @@
 # OmniShop (capstone)
 
-OmniShop is a dashboard for a small online shop. Its main page is the **Agent Console**, one inbox for customer messages from WhatsApp, Instagram, Facebook and Telegram. The other pages cover products, orders, customers and settings.
+OmniShop is a dashboard for a small online shop. Its main page is the **Agent Console**, one inbox for customer messages from Messenger, Instagram and WhatsApp (Telegram is planned but not built). The other pages cover products, orders, customers and settings.
 
 | Part | Stack | Hosted on |
 |---|---|---|
@@ -10,18 +10,17 @@ OmniShop is a dashboard for a small online shop. Its main page is the **Agent Co
 
 ## Project status
 
-**Done**
-- Login for human agents: email and password, kept in an httpOnly cookie. Every `/api` route except logging in needs a login, and each page and route checks the agent's role and permissions (`frontend/src/routes/access.ts`, `backend/tests/modules/test_access.py`). New agents join through an invite link (`/accept-invite?token=...`).
-- `MainLayout` with a collapsible sidebar, icons and active-link highlighting. The layout itself doesn't scroll; only the panels inside it do.
-- Routing in `frontend/src/routes/` (`AppRouter`, `paths`, `ProtectedRoute`). Unknown URLs go to `/login`.
-- Dashboard with insight cards built from `dummyInsightsData.json`.
-- Agent Console with three columns (Inbox 25% | Conversation 50% | Info 25%). The Inbox has a search bar and **loads conversations from the backend** through `frontend/src/api/conversations.ts`.
-- Backend: `GET /api/conversations` and `GET /health`, with `Customer`, `CustomerIdentity` and `Conversation` models. Tables are built by Alembic migrations ([Database migrations](#database-migrations-alembic)), and `db/seed.py` adds optional demo data on a local database.
-- CI/CD with GitHub Actions: Vercel + Render + Neon, deployed automatically on merge to `main`.
+The full list of what's broken, missing or temporary, with priorities, is in [PROJECT_STATUS.md](PROJECT_STATUS.md); decisions are in [PLANNING_NOTES.md](PLANNING_NOTES.md). A beginner's guide to running everything is in [RUN_PROJECT.md](RUN_PROJECT.md).
 
-**Still dummy data or empty:** the Info panel, Products, Orders, Settings, the AI agents on the Agents page, the AI agent and Telegram. Messenger and Instagram messages and replies work with real Meta events through a local tunnel (tested 19 December 2026). WhatsApp and comments are tested with simulated events only. Nothing is on Render yet. What's on hold is listed in [Postponed](#postponed-comments-and-publishing).
+**Works (with a real backend)**
+- Login for human agents: email and password in an httpOnly cookie. Every `/api` route except logging in needs a login, and each page and route checks the agent's role and permissions (`frontend/src/routes/access.ts`, `backend/tests/modules/test_access.py`). New agents join through an invite link (`/accept-invite?token=...`).
+- Agent Console (inbox, conversation, customer info), Products (with categories and image upload), Orders, Customers, and human agents on the Agents page.
+- Messenger and Instagram DMs both ways, tested with real Meta events through a local tunnel (19 December 2026). WhatsApp is receive-only. Comments and publishing are postponed ([Postponed](#postponed-comments-and-publishing)).
+- The AI agent (Hermes + OpenRouter) on your own computer: the AI Assistant for admins, auto-replies, and checkout to a cash-on-delivery order.
+- Database tables built by Alembic migrations ([Database migrations](#database-migrations-alembic)). `db/seed.py` adds an optional sample product catalog on a local database.
+- CI/CD with GitHub Actions: Vercel + Render + Neon, deployed on merge to `main`.
 
-**Next:** an AI agents backend (the Agents page still shows sample AI agents), and the Meta webhooks on Render ([guide](#step-15--run-a-public-test-webhook-receiver-on-your-computer-free)).
+**Still dummy data or missing:** the Dashboard, Settings (Save stores nothing) and the AI agents on the Agents page; AI drafts for human agents; Telegram. The AI can't run on Render yet, because Hermes is installed by hand and isn't a project dependency. Nothing is on Render yet.
 
 **Meta channels (Facebook, Instagram, Messenger):** a beginner's setup guide, from a new Gmail account to fully tested webhooks, is in [Meta channels setup guide](#meta-channels-setup-guide-facebook-instagram-messenger) at the end of this README.
 
@@ -41,7 +40,7 @@ capstone/
 ├── backend/             FastAPI app (uv project)
 │   ├── main.py          app, CORS, /health
 │   ├── core/            config (settings from .env), security, exceptions
-│   ├── db/              engine/session (database.py), models.py (every table), seed.py (local demo data)
+│   ├── db/              engine/session (database.py), models.py (every table), seed.py (local sample catalog)
 │   ├── migrations/      Alembic: env.py and versions/ (one file per table change)
 │   ├── modules/         one folder per feature: models, schemas, service, router
 │   ├── integrations/    AI agent and channels (whatsapp, instagram, facebook, telegram); WhatsApp, Instagram and Facebook work, the rest are placeholders
@@ -67,12 +66,19 @@ cd backend
 cp -n .env.example .env       # first time only; -n never overwrites an existing .env
 uv sync                       # installs dependencies into backend/.venv
 uv run alembic upgrade head   # creates the tables; run it again after pulling new migrations
-uv run python -m db.seed      # optional, first time only: demo products, conversations, orders and human agents
+uv run python -m modules.agents.create_admin "Your Name" you@example.com   # your login; asks for a password
+uv run python -m db.seed      # optional: 4 categories and 14 sample products (no customers or logins)
 uv run python main.py         # http://localhost:8000, API docs at /docs (only with DEBUG=True)
 ```
 With uv you don't activate the venv; `uv run` uses `backend/.venv` automatically.
 
-The backend needs a `SECRET_KEY` in `.env` (at least 32 characters; it signs the login cookies). `.env.example` shows how to generate one. If you ran the demo seed, log in as `admin@omnishop.example` with the password `omnishop` (local only). Otherwise create your admin with `uv run python -m modules.agents.create_admin "Full Name" email@example.com`; on Neon that's the only way (see [The production database](#the-production-database-neon)).
+The backend needs a `SECRET_KEY` in `.env` (at least 32 characters; it signs the login cookies). `.env.example` shows how to generate one. There are no demo logins: `create_admin` makes yours, locally and on Neon (see [The production database](#the-production-database-neon)). To try the Agent role, invite an agent on the Agents page and open the copied link in a private window.
+
+**Customers, conversations and orders come only from channels, even locally.** The seed never adds them. To get some:
+- **Simulate a channel message** (no Meta or internet needed). Start the backend with `META_APP_SECRET=local-test uv run python main.py`, then run `META_APP_SECRET=local-test uv run python -m scripts.simulate_webhook messenger-dm --text "Is the hoodie in stock?"`. Add `--user someone-else` for another customer, or use `instagram-dm` for Instagram.
+- **The Test Customer** in the Agent Console: you type as the customer and the AI answers. Needs the AI set up (see [Run everything locally](#run-everything-locally-ai-replies--meta-dms)). Orders appear when the AI completes a checkout.
+- **Real DMs** to the Page through the tunnel ([Step 15](#step-15--run-a-public-test-webhook-receiver-on-your-computer-free)).
+- An order for an existing customer can also be made with `POST /api/orders` in `/docs` (with `DEBUG=True`); the frontend has no "create order" button.
 
 Backend tests use their own `omnishop_test` database on the same Postgres, created automatically, so they never touch your data: `cd backend && uv run pytest tests`.
 
@@ -179,12 +185,13 @@ uv run alembic downgrade -1   # undo the last migration (local only; it can dele
 uv run alembic check          # does any model differ from the migrations?
 ```
 
-**Reset your local database** (deletes everything in it, then rebuilds the tables; add demo data if you want):
+**Reset your local database** (deletes everything in it, then rebuilds the tables; then create your admin again):
 ```bash
 docker compose exec db psql -U omnishop -d omnishop -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION omnishop;"
 cd backend
 uv run alembic upgrade head
-uv run python -m db.seed      # optional demo data; local databases only
+uv run python -m modules.agents.create_admin "Your Name" you@example.com
+uv run python -m db.seed      # optional sample catalog; local databases only
 ```
 
 ### The production database (Neon)
@@ -196,7 +203,7 @@ uv run python -m db.seed      # optional demo data; local databases only
   DATABASE_URL="<Neon connection string>" uv run python -m modules.agents.create_admin "Full Name" email@example.com
   ```
   Everyone else is invited from the Agents page.
-- **No demo data on Neon:** `db.seed` refuses to run on anything but a local database.
+- **No sample data on Neon:** `db.seed` refuses to run on anything but a local database. Add real products on the Products page.
 - To apply migrations by hand (e.g. before the first deploy): `DATABASE_URL="<Neon connection string>" uv run alembic upgrade head`.
 - Get the string in **Neon → your project → Connect**, with **Connection pooling off** (no `-pooler` in the host). It's the same value as `DATABASE_URL` in Render. **Keep the double quotes**: the string contains `?` and `&`. The commands read the other settings from `backend/.env`; without a `.env`, add `ALLOWED_ORIGINS=x SECRET_KEY=<32+ characters>` before `uv run`.
 - Never commit the connection string or paste it anywhere public; it contains the database password.
@@ -214,7 +221,7 @@ Everything deploys through GitHub Actions. Vercel's Git deploys and Render's aut
 
 | When you... | What happens |
 |---|---|
-| Open a pull request | **CI** (`ci.yml`): frontend lint and build; backend `uv sync --locked`, pytest, `alembic upgrade head` + `alembic check` (fails if a model changed without a migration), and a smoke test against a real Postgres 17 that seeds data and expects 8 conversations |
+| Open a pull request | **CI** (`ci.yml`): frontend lint and build; backend `uv sync --locked`, pytest, `alembic upgrade head` + `alembic check` (fails if a model changed without a migration), and a smoke test against a real Postgres 17: creates an admin with `create_admin --password-stdin` (a random password per run), adds the sample catalog (expects 14 products), then sends one simulated Messenger DM and expects 1 conversation and 1 customer |
 | Merge to `main` | **Deploy** (`deploy.yml`): CI first, then **only the apps that changed**, backend (Render) before frontend (Vercel), then checks against the live site |
 | Want to redeploy with no code change | **Actions → Deploy → Run workflow** (deploys both). It deploys **the branch you pick there**, so choose `main`. |
 | Wait a month | Dependabot opens update PRs. Merge them when CI is green |
@@ -850,17 +857,17 @@ cd backend && uv run python main.py
 
 **Check:** http://localhost:8000/health answers.
 
-**Before opening the tunnel, replace the sample logins.** The seed creates three active accounts (admin, Rana, Yazan) that share a password published in this repo. Create your own admin. **Put your own name and email in the command**; it asks for the password without showing it:
+**Before opening the tunnel, make sure you have your own admin.** There are no demo logins any more, so create one if you haven't. **Put your own name and email in the command**; it asks for the password without showing it:
 
 ```bash
 cd backend && uv run python -m modules.agents.create_admin "YOUR NAME" YOUR_EMAIL
 ```
 
-Then start the frontend (`cd frontend && npm run dev`), log in with it at http://localhost:5173 and, on the **Agents** page, deactivate the three sample accounts.
+Then start the frontend (`cd frontend && npm run dev`) and log in with it at http://localhost:5173. If this database was seeded before December 2026, it may still have the old sample accounts (admin@omnishop.example and others, with a password published in this repo): deactivate them on the **Agents** page, or reset the database (see [Database migrations](#database-migrations-alembic)).
 
 #### 15d. Start the tunnel (in a second Terminal window)
 
-**Never open a tunnel to the whole backend.** This repo is public and [Running locally](#running-locally) lists the seeded admin's email and password. Without a path filter, anyone who finds the address could log in as that admin, read the test messages and reply as your Page. With `DEBUG=True`, the API docs (`/docs`) would be public too.
+**Never open a tunnel to the whole backend.** Without a path filter, anyone who finds the address could reach the login page and every API route, and if an old sample account still exists (its password is in this repo's history), log in as it, read the test messages and reply as your Page. With `DEBUG=True`, the API docs (`/docs`) would be public too.
 
 1. **First time only: install ngrok and connect your account.** Sign up at https://dashboard.ngrok.com, copy your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken, then run these. The second one asks for the token without showing it.
 

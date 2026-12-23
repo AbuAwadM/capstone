@@ -18,10 +18,10 @@ Check each fact in the code before acting on it: these notes can go out of date.
 - Dashboard (`frontend/src/pages/Dashboard/DashboardPage.tsx`): take the welcome name from the logged-in agent (`AuthContext`), not a hardcoded "Mohammad". Show an empty state until a dashboard endpoint exists (`backend/modules/dashboard/*.py` are empty).
 - Settings (`frontend/src/pages/Settings/SettingsPage.tsx`): show an empty or "not saved yet" state until `/api/settings` exists (`backend/modules/settings/*.py` are empty).
 - AI agents (`frontend/src/pages/Agents/AgentsPage.tsx`, `dummyAgents.json`): show an empty state until AI agents have a backend.
-- Seed (`backend/db/seed.py`): make it an opt-in demo command (`python -m db.seed --demo`) that refuses to run on anything but a local database. Production gets only `modules/agents/create_admin.py`.
-- CI (`.github/workflows/ci.yml`): build its own test data in fixtures instead of logging in with the public demo password.
+- ~~Seed: an opt-in `--demo` command, local only.~~ **Changed 2026-12-23 (done, uncommitted):** the seed (`backend/db/seed.py`) adds only the sample catalog (4 categories, 14 products covering in stock, low, out of stock and hidden from the AI), on a local database only. No customers, conversations, messages, orders or logins, even locally: customers come only from channels. There are no demo logins; `modules/agents/create_admin.py` makes every first admin. The `--demo` flag was dropped as pointless with only products left.
+- CI (`.github/workflows/ci.yml`): **done 2026-12-23 (uncommitted).** It creates an admin with the new `create_admin --password-stdin` (random password per run), seeds the catalog, then sends a signed simulated Messenger DM (`scripts/simulate_webhook.py`) and checks that 1 conversation and 1 customer appear.
 
-### 2. Database migrations: Alembic first (P0, agreed; ✅ done 2026-12-22, not committed yet)
+### 2. Database migrations: Alembic first (P0, agreed; ✅ done 2026-12-22, committed in `6b2373f`)
 - Today tables come from `create_all` (`backend/db/database.py`), which can't add columns to tables that already exist. The `CommentThread` table in `backend/modules/conversations/models.py` is a workaround for that.
 - Add Alembic before any other database change and before real data goes onto Neon.
 - The first migration describes the existing tables. Render runs `alembic upgrade head` on every deploy (`render.yaml`).
@@ -56,7 +56,7 @@ Check each fact in the code before acting on it: these notes can go out of date.
 - Bootstrap: the first admin via `backend/modules/agents/create_admin.py`; default settings filled in automatically on first start.
 - Business data: products and categories typed in on the Products page, plus a product CSV import (P2).
 - From use: customers, conversations and orders come only from channels, the AI and agents.
-- Demo and test: the opt-in local seed and test fixtures (see topic 1).
+- Demo and test: the local sample catalog and test fixtures (see topic 1). Local customers, chats and orders come from `scripts/simulate_webhook.py`, the Test Customer chat or real DMs through the tunnel.
 
 ### 7. Product CSV import (agreed)
 - Admin uploads a CSV on the Products page (needs the `manageProducts` permission).
@@ -70,7 +70,12 @@ Check each fact in the code before acting on it: these notes can go out of date.
 - **AI drafts (P1, M):** `frontend/src/pages/AgentConsole/AgentConsolePage.tsx:166` has a TODO; nothing creates AI draft replies for human agents yet.
 - **Empty tests (P1, S):** `backend/tests/modules/test_dashboard.py` and `test_settings.py` are empty. Fill them when the dashboard and settings endpoints are built.
 - **Deployment env vars (P0, S):** `render.yaml` lists only `DATABASE_URL`, `ALLOWED_ORIGINS` and `SECRET_KEY`. Add every other variable the backend reads (Meta tokens, Telegram token, AI provider keys…) as `sync: false`, after checking `backend/core/config.py` and `backend/.env.example`.
-- **Public demo password (P0, S):** in `README.md` and `backend/db/seed.py`. Fixed by topic 1 (local-only opt-in seed, CI makes its own data); also make sure no account with that password exists on Neon.
+- **Public demo password (P0, S):** ✅ done 2026-12-23: gone from the seed, CI and README. Neon was emptied on 2026-12-22 and the local database reset on 2026-12-23, so no account with it exists.
+
+## Decisions on 2026-12-23 (checkpoint prep)
+- **Seed changed (done, uncommitted):** the local seed adds only the sample catalog; no fake customers, chats, orders or demo logins (see topic 1). `create_admin` got `--password-stdin` for CI. CI creates its own admin, seeds the catalog and sends a simulated DM.
+- **Everything else is "later":** a full check found no gap that stops the app from running locally, and the project has to stay stable for studying. That includes the dummy Dashboard, Settings and AI agents pages, AI drafts, USD prices, the empty test files, the skipped AI tests, Hermes on Render, the `uv sync` warning, Telegram, product pictures, `render.yaml` env vars, the Vercel URL, Render's `DATABASE_URL`, Test Customer access and deprecation warnings. Order and details: `PROJECT_STATUS.md` → "Do later".
+- **New docs:** `RUN_PROJECT.md`, a beginner's guide to running everything locally.
 
 ## Corrections from the code check (2026-12-22)
 - **Telegram isn't built:** `backend/integrations/channels/telegram.py` is empty, Telegram isn't in `CHANNELS`, and there's no Telegram token setting. Topic 5's "Telegram: use the same link" only applies once it exists.

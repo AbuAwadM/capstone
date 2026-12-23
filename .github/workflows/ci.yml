@@ -103,21 +103,43 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
 
-      # Exercises the seed script and a real request through SQLAlchemy against Postgres 17.
+      # The whole path on a real Postgres 17: create an admin the way production does,
+      # add the sample catalog, then let a customer arrive the only way customers do,
+      # through a signed channel webhook (scripts/simulate_webhook.py).
       - name: Smoke test API against Postgres
+        env:
+          # Only signs the simulated webhook inside this run; not a real secret.
+          META_APP_SECRET: ci-only-webhook-secret
         run: |
+          # A random password for this run only, hidden from the log.
+          ADMIN_PASSWORD=$(openssl rand -hex 16)
+          echo "::add-mask::$ADMIN_PASSWORD"
+          printf '%s\n' "$ADMIN_PASSWORD" \
+            | uv run python -m modules.agents.create_admin --password-stdin "CI Admin" ci-admin@example.com
           uv run python -m db.seed
+
           uv run uvicorn main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health
           # Without a login the API refuses.
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/conversations)
           test "$code" = 401 || { echo "Expected 401 without a login, got $code"; exit 1; }
-          # Log in as the seeded sample admin (local databases only; see db/seed.py).
           curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
-            -d '{"email": "admin@omnishop.example", "password": "omnishop"}' \
+            -d "{\"email\": \"ci-admin@example.com\", \"password\": \"$ADMIN_PASSWORD\"}" \
             http://127.0.0.1:8000/api/auth/login > /dev/null
-          curl -fsS -b cookies.txt http://127.0.0.1:8000/api/conversations \
-            | uv run python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == 8, d; print(f'OK: {len(d)} conversations')"
+
+          # count URL N: fails unless the endpoint returns a list of exactly N items.
+          count() {
+            curl -fsS -b cookies.txt "http://127.0.0.1:8000$1" \
+              | uv run python -c "import json,sys; d=json.load(sys.stdin); assert len(d) == $2, d; print('OK: $1 has', len(d))"
+          }
+          count /api/products 14
+          count /api/conversations 0
+
+          # A customer writes on Messenger: signed like Meta's own events.
+          uv run python -m scripts.simulate_webhook messenger-dm --text "Is the hoodie in stock?" | tee webhook.txt
+          grep -q '^200 ' webhook.txt
+          count /api/conversations 1
+          count /api/customers 1
 
       - name: Show server log on failure
         if: failure()
