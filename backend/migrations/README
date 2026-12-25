@@ -1,2 +1,2 @@
-Database migrations (Alembic). How to make, apply and reset them: see "Database migrations" in the repo's README.md.
+Database migrations (Alembic). How to make, apply and reset them: see readme/SETUP.md, section 1.7 "Migrations".
 env.py connects Alembic to the app; versions/ holds one file per change, applied in order.

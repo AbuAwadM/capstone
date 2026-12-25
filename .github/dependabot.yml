@@ -14,7 +14,7 @@ updates:
     schedule:
       interval: monthly
     ignore:
-      # typescript-eslint doesn't support TypeScript 7 yet (see README).
+      # typescript-eslint doesn't support TypeScript 7 yet (see readme/DECISIONS.md).
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
       # Keep Node types on the major version CI and Vercel run (Node 24).
