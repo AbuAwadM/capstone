@@ -2,11 +2,12 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from modules.conversations.schemas import AIMode
 
 from .guardrails import MAX_MESSAGE_LENGTH
+from .vision import MAX_IMAGE_BASE64
 
 
 class HistoryMessage(BaseModel):
@@ -16,18 +17,28 @@ class HistoryMessage(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class ImageInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    mime_type: Literal["image/jpeg", "image/png", "image/webp"]
+    data: str = Field(min_length=1, max_length=MAX_IMAGE_BASE64, repr=False)
+
+
 class AIRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         str_strip_whitespace=True,
     )
 
-    message: str = Field(
-        min_length=1,
-        max_length=MAX_MESSAGE_LENGTH,
-    )
+    message: str = Field(default="", max_length=MAX_MESSAGE_LENGTH)
+    image: ImageInput | None = None
 
     history: list[HistoryMessage] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def requires_input(self):
+        if not self.message.strip() and self.image is None:
+            raise ValueError("A text message or image is required.")
+        return self
 
 
 class GenerateResponseRequest(BaseModel):
@@ -64,6 +75,7 @@ class AIResponse(BaseModel):
         "reject_request",
         "ai_unavailable",
         "runtime_error",
+        "reset_chat",
     ]
 
     ai_mode: AIMode | None = None

@@ -36,9 +36,16 @@ export interface Message {
   created_at: string; // ISO date
 }
 
+/** Review First: the AI's reply to the latest customer message; text is null while it's being written. */
+export interface AiDraft {
+  message_id: number;
+  text: string | null;
+}
+
 /** An open conversation: the inbox row plus its messages, oldest first (ConversationDetail). */
 export interface ConversationDetail extends Conversation {
   messages: Message[];
+  ai_draft: AiDraft | null;
 }
 
 /** Changes from the conversation header; only what changed is sent (ConversationUpdate). */
@@ -82,8 +89,16 @@ async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown)
 }
 
 /** Sends a reply to the customer on their channel. */
-export function postMessage(id: number, text: string) {
-  return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text });
+export function postMessage(id: number, text: string, aiSourceMessageId?: number) {
+  return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text, ...(aiSourceMessageId ? { ai_source_message_id: aiSourceMessageId } : {}) });
+}
+
+/** Throws away the AI's draft for this customer message. */
+export async function discardAiDraft(id: number, messageId: number) {
+  const response = await apiFetch(`${BASE_URL}/${id}/ai-draft/${messageId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error("The draft wasn't discarded");
 }
 
 /** The Test Customer's chat; the backend makes it the first time. */

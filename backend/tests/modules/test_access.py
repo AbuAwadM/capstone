@@ -25,6 +25,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/conversations"): LOGIN,
     ("GET", "/api/conversations/{conversation_id}"): LOGIN,
     ("POST", "/api/conversations/{conversation_id}/messages"): LOGIN,
+    ("DELETE", "/api/conversations/{conversation_id}/ai-draft/{message_id}"): LOGIN,
     ("GET", "/api/webhooks/whatsapp"): PUBLIC,  # checked by the verify token
     ("POST", "/api/webhooks/whatsapp"): PUBLIC,  # checked by Meta's signature
     ("GET", "/api/webhooks/facebook"): PUBLIC,  # checked by the verify token

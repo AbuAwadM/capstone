@@ -7,6 +7,8 @@ from modules.conversations.models import Conversation, Message
 
 from .guardrails import detect_abuse
 from .session_reset import reset_boundary
+from .media import AIMessageImage
+from .vision import ImageReference
 
 
 def verify_current_message(
@@ -14,8 +16,8 @@ def verify_current_message(
     customer_id: int,
     message_id: int,
     message: str,
-) -> None:
-    """Verify that the incoming message belongs to the customer."""
+) -> ImageReference | None:
+    """Verify ownership and return only the image reference attached to this exact message."""
 
     with SessionLocal() as db:
         statement = (
@@ -37,8 +39,14 @@ def verify_current_message(
         if stored is None or message_id <= reset_boundary(db, conversation_id):
             raise PermissionError("Message not available.")
 
+        if getattr(stored.conversation, "is_comment", False):
+            raise PermissionError("Private conversation required.")
+
         if stored.text.strip() != message.strip():
             raise PermissionError("Message content mismatch.")
+
+        image = db.get(AIMessageImage, message_id)
+        return ImageReference(image.platform, image.reference) if image else None
 
 
 def count_previous_abuse(

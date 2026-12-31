@@ -15,12 +15,17 @@ interface ConversationComposerProps {
   onSend: (text: string) => void;
   /** Review First only: the AI's suggested reply, or null when there is none. */
   aiDraft: string | null;
+  /** The AI is writing the draft now. */
+  aiBusy: boolean;
+  aiError: string;
   onSendAiDraft: () => void;
   onEditAiDraft: () => void;
   onRegenerateAiDraft: () => void;
   onDiscardAiDraft: () => void;
   /** Test Customer: you write as the customer, and the AI answers you. */
   sendAsCustomer?: boolean;
+  /** Something else is attached (e.g. an image), so the text may be empty. */
+  allowEmpty?: boolean;
 }
 
 function ConversationComposer({
@@ -30,13 +35,17 @@ function ConversationComposer({
   onTextChange,
   onSend,
   aiDraft,
+  aiBusy,
+  aiError,
   onSendAiDraft,
   onEditAiDraft,
   onRegenerateAiDraft,
   onDiscardAiDraft,
   sendAsCustomer = false,
+  allowEmpty = false,
 }: ConversationComposerProps) {
   const trimmed = text.trim();
+  const canSend = trimmed !== "" || allowEmpty;
 
   // Auto-Send: the AI replies on its own, so there's nothing to type here.
   if (mode === "auto_send" && !sendAsCustomer) {
@@ -46,10 +55,10 @@ function ConversationComposer({
           <Bot size={20} className="shrink-0 text-violet-600" aria-hidden />
           <div>
             <p className="text-sm font-medium text-gray-900">
-              The AI agent is running this chat
+              Auto-Send mode
             </p>
             <p className="text-xs text-gray-500">
-              Switch to Human Mode to reply yourself.
+              The AI replies on its own. Switch to Human Mode to reply yourself.
             </p>
           </div>
         </div>
@@ -58,7 +67,7 @@ function ConversationComposer({
   }
 
   function submit() {
-    if (trimmed) onSend(trimmed);
+    if (canSend) onSend(trimmed);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -78,10 +87,23 @@ function ConversationComposer({
     }
   }
 
+  // Never for a comment (its reply is public) or when you write as the customer.
+  const showAiDraft =
+    mode === "review_first" && !isPublicReply && !sendAsCustomer;
 
   return (
     <div className="shrink-0 border-t border-gray-200 px-4 py-3">
-      {mode === "review_first" && aiDraft && !sendAsCustomer && (
+      {showAiDraft && aiError && (
+        <p role="alert" className="mb-2 text-xs text-red-700" dir="auto">
+          {aiError}
+        </p>
+      )}
+      {showAiDraft && aiBusy && (
+        <p role="status" className="mb-2 text-xs text-violet-700">
+          The AI is writing a draft…
+        </p>
+      )}
+      {showAiDraft && !aiBusy && aiDraft && (
         <AiDraftCard
           text={aiDraft}
           onSend={onSendAiDraft}
@@ -100,6 +122,7 @@ function ConversationComposer({
         className="flex items-end gap-2 rounded-2xl border border-gray-200 bg-white py-1.5 pl-4 pr-1.5 transition-shadow focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/20"
       >
         <textarea
+          dir="auto"
           rows={1}
           value={text}
           onChange={(event) => onTextChange(event.target.value)}
@@ -112,7 +135,7 @@ function ConversationComposer({
         />
         <button
           type="submit"
-          disabled={!trimmed}
+          disabled={!canSend}
           aria-label="Send"
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:bg-gray-200 disabled:text-gray-400"
         >

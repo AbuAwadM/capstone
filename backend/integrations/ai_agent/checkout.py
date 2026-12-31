@@ -17,6 +17,7 @@ from modules.orders.schemas import OrderCreate
 from modules.products.models import Product
 from .session_reset import reset_boundary
 from .shop_policy import amount, delivery_date
+from .localization import language, normalize_arabic, tr
 
 CONFIRM_TEXT = "CONFIRM ORDER"
 QUOTE_TTL = timedelta(minutes=15)
@@ -24,6 +25,8 @@ QUOTE_TTL = timedelta(minutes=15)
 
 def is_confirmation(message: str) -> bool:
     """Only explicit affirmative phrases; never accept a substring or negation."""
+    if normalize_arabic(message).strip().strip(".!").strip() in {"اكد الطلب", "تاكيد الطلب", "اؤكد الطلب"}:
+        return True
     return (
         re.fullmatch(r"\s*\**\s*confirm(?:\s+order)?\s*\**\s*[.!]?\s*", message, re.I)
         is not None
@@ -84,6 +87,7 @@ def _lock_current(db: Session, customer_id: int, conversation_id: int, message_i
     ).scalar_one_or_none()
     if (
         conversation is None
+        or getattr(conversation, "is_comment", False)
         or conversation.status == "closed"
         or conversation.ai_paused
     ):
@@ -123,7 +127,15 @@ def _products(db, items, *, lock=False):
     return products
 
 
-def _receipt(order):
+def _receipt(order, lang="en"):
+    if lang == "ar":
+        statuses = {"pending": "قيد الانتظار", "confirmed": "مؤكد", "processing": "قيد المعالجة",
+                    "shipped": "تم الشحن", "delivered": "تم التسليم", "cancelled": "ملغى"}
+        return (
+            f"تم إنشاء طلبك رقم #{order.id} بنجاح. الإجمالي: {amount(order.total_amount)}. "
+            f"الحالة: {statuses.get(order.status, order.status)}. الدفع نقدًا عند الاستلام. "
+            f"التوصيل المتوقع: {order.expected_delivery or 'سيؤكد المتجر الموعد'}."
+        )
     return (
         f"Your order #{order.id} has been placed successfully. "
         f"Total: {amount(order.total_amount)}. Status: {order.status}. "
@@ -142,9 +154,10 @@ def prepare_order(actor, args: dict) -> dict:
         raise PermissionError("Authenticated customer conversation required.")
 
     with SessionLocal() as db:
-        conversation, _ = _lock_current(
+        conversation, latest = _lock_current(
             db, context.customer_id, context.conversation_id, context.message_id
         )
+        lang = language(latest.text)
         existing = db.get(OrderDraft, context.message_id)
         if existing is not None:
             context.quote_reply = existing.quote
@@ -160,7 +173,7 @@ def prepare_order(actor, args: dict) -> dict:
         if products is None:
             return {
                 "prepared": False,
-                "message": "One or more requested items are unavailable in the requested quantity.",
+                "message": tr(lang, "One or more requested items are unavailable in the requested quantity.", "بعض المنتجات غير متوفرة بالكمية المطلوبة."),
             }
 
         prices = {str(p.id): p.price for p in products.values()}
@@ -175,15 +188,15 @@ def prepare_order(actor, args: dict) -> dict:
         fee = orders.DEFAULT_DELIVERY_FEE
         quote = "\n".join(
             [
-                "Please review your order:",
+                tr(lang, "Please review your order:", "يرجى مراجعة طلبك:"),
                 *lines,
-                f"Delivery fee: {amount(fee)}",
-                f"Total: {amount(total + fee)}",
-                "Payment: cash on delivery.",
-                f"Recipient: {order_in.recipient_name}",
-                f"Phone: {order_in.phone}",
-                f"Delivery address: {order_in.city}, {order_in.address_details}",
-                "Reply CONFIRM ORDER within 15 minutes to place this order.",
+                tr(lang, f"Delivery fee: {amount(fee)}", f"رسوم التوصيل: {amount(fee)}"),
+                tr(lang, f"Total: {amount(total + fee)}", f"الإجمالي: {amount(total + fee)}"),
+                tr(lang, "Payment: cash on delivery.", "الدفع نقدًا عند الاستلام."),
+                tr(lang, f"Recipient: {order_in.recipient_name}", f"اسم المستلم: {order_in.recipient_name}"),
+                tr(lang, f"Phone: {order_in.phone}", f"الهاتف: {order_in.phone}"),
+                tr(lang, f"Delivery address: {order_in.city}, {order_in.address_details}", f"العنوان: {order_in.city}, {order_in.address_details}"),
+                tr(lang, "Reply CONFIRM ORDER within 15 minutes to place this order.", "اكتب أكد الطلب خلال 15 دقيقة لإتمام الطلب."),
             ]
         )
         db.add(
@@ -211,6 +224,7 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
         conversation, latest = _lock_current(
             db, customer_id, conversation_id, message_id
         )
+        lang = language(latest.text)
         if not is_confirmation(latest.text):
             raise PermissionError("Order confirmation required.")
         draft = db.execute(
@@ -225,14 +239,14 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
             .with_for_update()
         ).scalar_one_or_none()
         if draft is None:
-            return "There is no order awaiting confirmation. Please tell me what you would like to order."
+            return tr(lang, "There is no order awaiting confirmation. Please tell me what you would like to order.", "لا يوجد طلب بانتظار التأكيد. احكيلي شو بدك تطلب.")
         if draft.order_id is not None:
-            return _receipt(orders.get_order_or_404(db, draft.order_id))
+            return _receipt(orders.get_order_or_404(db, draft.order_id), lang)
         expires = draft.expires_at
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=UTC)
         if expires <= datetime.now(UTC):
-            return "Your order quote has expired. Please request a new quote."
+            return tr(lang, "Your order quote has expired. Please request a new quote.", "انتهت صلاحية عرض الطلب. اطلب عرضًا جديدًا.")
         previous = db.execute(
             select(Message)
             .where(Message.conversation_id == conversation_id, Message.id < message_id)
@@ -260,7 +274,7 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
                 .limit(1)
             )
             if was_sent is None:
-                return "Please request and review a new order quote before confirming."
+                return tr(lang, "Please request and review a new order quote before confirming.", "يرجى طلب ومراجعة عرض جديد قبل التأكيد.")
             reoffer = True
 
         order_in = OrderCreate.model_validate(draft.payload["order"])
@@ -271,14 +285,14 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
             raise PermissionError("Order identity mismatch.")
         products = _products(db, order_in.items, lock=True)
         if products is None:
-            return "One or more requested items are no longer available in the requested quantity. No order was placed."
+            return tr(lang, "One or more requested items are no longer available in the requested quantity. No order was placed.", "بعض المنتجات لم تعد متوفرة بالكمية المطلوبة. لم يتم إنشاء طلب.")
         if (
             any(
                 p.price != draft.payload["prices"][str(p.id)] for p in products.values()
             )
             or draft.payload["fee"] != orders.DEFAULT_DELIVERY_FEE
         ):
-            return "The price or delivery fee has changed. Please request a new quote. No order was placed."
+            return tr(lang, "The price or delivery fee has changed. Please request a new quote. No order was placed.", "تغير السعر أو رسوم التوصيل. اطلب عرضًا جديدًا. لم يتم إنشاء طلب.")
         if reoffer:
             return draft.quote
         try:
@@ -288,13 +302,11 @@ def confirm_order(customer_id: int, conversation_id: int, message_id: int) -> st
             order = orders.create_order(db, order_in, commit=False)
             draft.order_id = order.id
             draft.confirmation_message_id = message_id
-            receipt = _receipt(order)
+            receipt = _receipt(order, lang)
             db.commit()
         except HTTPException as error:
             db.rollback()
             if error.status_code in {404, 409}:
-                return (
-                    "The requested order is no longer available. No order was placed."
-                )
+                return tr(lang, "The requested order is no longer available. No order was placed.", "الطلب غير متاح الآن. لم يتم إنشاء طلب.")
             raise
         return receipt

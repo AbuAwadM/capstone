@@ -57,10 +57,10 @@ The frontend's conversation header changes the mode and pause through `PATCH /ap
 
 | Mode | What happens |
 |---|---|
-| `review_first` (default) | Nothing is sent automatically. `requires_review: true` means "show it as a draft". There's no draft UI yet, so in practice the AI stays silent in this mode. |
-| `auto_send` | After each customer message, `auto_reply` ([conversations/service.py](../backend/modules/conversations/service.py)) calls `generate` and sends the reply on Messenger or Instagram. On WhatsApp and the Test Customer it's only saved. Never on comments. |
+| `review_first` (default) | After each customer message the AI writes a draft (`ai_reply_attempts`), shown in the Agent Console. Nothing is sent until a human agent sends it. Not in the Test Customer's chat. |
+| `auto_send` | After each customer message, `auto_reply` ([ai_agent/auto_reply.py](../backend/integrations/ai_agent/auto_reply.py)) generates the reply and sends it on Messenger or Instagram. On WhatsApp and the Test Customer it's only saved. Never on comments. |
 
-Errors in `auto_reply` are logged as `Auto-reply skipped for conversation N: <reason>` and never break the webhook.
+If the AI fails, an Auto-Send customer gets a short "service unavailable" message; in Review First there is no draft, and the human agent writes the reply. Errors never break the webhook.
 
 ## Checkout
 

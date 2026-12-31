@@ -1,31 +1,55 @@
-// The admin AI Assistant (backend/integrations/ai_agent/router.py).
 import { apiFetch } from "./client";
 
-/** One earlier message, sent back as context; the backend keeps no history. */
-export interface AiHistoryItem {
-  role: "user" | "assistant";
-  content: string;
+export type HistoryMessage = { role: "user" | "assistant"; content: string };
+export type ImageInput = { mime_type: "image/jpeg" | "image/png" | "image/webp"; data: string };
+export type AIResponse = {
+  reply: string | null;
+  action: "reply" | "warn_customer" | "pause_ai" | "reject_request" | "ai_unavailable" | "runtime_error" | "reset_chat";
+  requires_review: boolean;
+};
+
+async function request(url: string, body: unknown, arabic = false): Promise<AIResponse> {
+  const fallback = arabic
+    ? "المساعد الذكي غير متاح حاليًا. حاول مجددًا أو تواصل مع مسؤول المتجر."
+    : "The AI assistant is temporarily unavailable. Try again or contact the store administrator.";
+  let response: Response;
+  try {
+    response = await apiFetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(fallback);
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    // Only safe server-generated messages; never display validation payloads or raw provider errors.
+    throw new Error(typeof result?.detail === "string" && response.status < 500
+      ? result.detail : fallback);
+  }
+  return result as AIResponse;
 }
 
-// The backend takes the last 10 messages, each up to 2000 characters.
-export const AI_HISTORY_LIMIT = 10;
-export const AI_HISTORY_MAX_CHARS = 2000;
+export function askBusiness(message: string, history: HistoryMessage[], image?: ImageInput) {
+  return request("/api/ai/ask", { message, history: history.slice(-10), ...(image ? { image } : {}) },
+    /[\u0600-\u06ff]/.test(message || history.at(-1)?.content || ""));
+}
 
-/** Ask the AI Assistant (admins only). Returns its reply. */
-export async function askAiAssistant(
-  message: string,
-  history: AiHistoryItem[],
-): Promise<string> {
-  const response = await apiFetch("/api/ai/ask", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, history }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(
-      typeof data.detail === "string" ? data.detail : "The AI didn't answer",
-    );
+export function generateDraft(conversationId: number, messageId: number, message: string) {
+  return request(`/api/ai/conversations/${conversationId}/generate`, { message_id: messageId },
+    /[\u0600-\u06ff]/.test(message));
+}
+
+export async function readProductImage(file: File): Promise<ImageInput> {
+  if (file.size > 2 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("Choose a JPEG, PNG or WebP image up to 2 MB. / اختاري صورة حتى 2 ميغابايت.");
   }
-  return data.reply ?? "I can't answer that.";
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Unable to read image / تعذرت قراءة الصورة"));
+    reader.readAsDataURL(file);
+  });
+  return { mime_type: file.type as ImageInput["mime_type"], data };
 }

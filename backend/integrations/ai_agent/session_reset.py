@@ -42,3 +42,29 @@ def reset_context(db: Session, conversation: Conversation) -> int:
         row.through_message_id = max(row.through_message_id, cutoff)
         cutoff = row.through_message_id
     return cutoff
+
+
+def reset_customer_command(customer_id: int, conversation_id: int, message_id: int) -> int:
+    """A stored explicit reset from its own customer; never resumes paused AI."""
+    from db.database import SessionLocal
+    from .localization import is_reset_command
+    from .media import AIMessageImage
+
+    with SessionLocal() as db:
+        conversation = db.execute(
+            select(Conversation)
+            .where(Conversation.id == conversation_id, Conversation.customer_id == customer_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if (conversation is None or conversation.status == "closed"
+                or conversation.ai_paused or getattr(conversation, "is_comment", False)):
+            raise PermissionError("Conversation not available.")
+        latest = db.execute(select(Message).where(Message.conversation_id == conversation_id)
+                            .order_by(Message.id.desc()).limit(1)).scalar_one_or_none()
+        if (latest is None or latest.id != message_id or latest.sender != "customer"
+                or not is_reset_command(latest.text) or db.get(AIMessageImage, message_id) is not None
+                or message_id < reset_boundary(db, conversation_id)):
+            raise PermissionError("Reset requires the latest customer message.")
+        cutoff = reset_context(db, conversation)
+        db.commit()
+        return cutoff

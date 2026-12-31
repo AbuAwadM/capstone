@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { generateDraft } from "@/api/ai";
 import {
+  discardAiDraft,
   ensureTestConversation,
   fetchConversation,
   fetchConversations,
@@ -9,6 +11,7 @@ import {
   type Conversation,
   type ConversationStatus,
   type ConversationUpdate,
+  type AiDraft,
   type Message,
 } from "@/api/conversations";
 import { useAuth } from "@/hooks/useAuth";
@@ -41,12 +44,17 @@ function AgentConsolePage() {
   const [messagesErrors, setMessagesErrors] = useState<Record<number, string>>(
     {},
   );
-  const [aiDrafts, setAiDrafts] = useState<Record<number, string>>({});
+  // Review First: the AI's draft per conversation, written by the backend when the customer writes.
+  const [aiDrafts, setAiDrafts] = useState<Record<number, AiDraft | null>>({});
+  // Drafts already edited, or discarded, by customer message ID.
+  const [hiddenDrafts, setHiddenDrafts] = useState<number[]>([]);
+  const [aiBusy, setAiBusy] = useState<number | null>(null);
+  const [aiErrors, setAiErrors] = useState<Record<number, string>>({});
   const [inboxQuery, setInboxQuery] = useState("");
   const [inboxStatusFilter, setInboxStatusFilter] =
     useState<ConversationStatus | null>(null);
   // The half-typed reply, tagged with its conversation so it doesn't follow you to another chat.
-  const [draft, setDraft] = useState<{ conversationId: number; text: string }>({
+  const [draft, setDraft] = useState<{ conversationId: number; text: string; aiSourceId?: number }>({
     conversationId: -1,
     text: "",
   });
@@ -94,6 +102,19 @@ function AgentConsolePage() {
       : messagesByConversation[selectedId]?.toSorted((a, b) =>
           a.created_at.localeCompare(b.created_at),
         );
+  const latestMessage = selectedMessages?.reduce<Message | undefined>((latest, item) =>
+    !latest || item.id > latest.id ? item : latest, undefined);
+  const selectedAiDraft = selectedId === null ? undefined : aiDrafts[selectedId];
+  const visibleAiDraft =
+    selectedAiDraft &&
+    selectedAiDraft.message_id === latestMessage?.id &&
+    !hiddenDrafts.includes(selectedAiDraft.message_id)
+      ? selectedAiDraft
+      : undefined;
+  const isAiWriting = visibleAiDraft?.text === null;
+  const currentAiDraft = visibleAiDraft?.text
+    ? { text: visibleAiDraft.text, messageId: visibleAiDraft.message_id }
+    : undefined;
   const selectedMessagesError =
     selectedId === null ? null : (messagesErrors[selectedId] ?? null);
 
@@ -107,6 +128,7 @@ function AgentConsolePage() {
           ...current,
           [selectedId]: detail.messages,
         }));
+        setAiDrafts((current) => ({ ...current, [selectedId]: detail.ai_draft }));
         setMessagesErrors((current) => {
           const next = { ...current };
           delete next[selectedId];
@@ -155,29 +177,47 @@ function AgentConsolePage() {
     }
   }
 
-  function removeAiDraft(conversationId: number) {
-    setAiDrafts((current) => {
-      const next = { ...current };
-      delete next[conversationId];
-      return next;
-    });
+  function hideAiDraft(messageId: number) {
+    setHiddenDrafts((current) => [...current, messageId]);
   }
 
-  // TODO (AI phase): ask the AI for a new draft. Nothing creates drafts yet.
-  function regenerateAiDraft(conversationId: number) {
-    removeAiDraft(conversationId);
+  async function discardDraft(conversationId: number, messageId: number) {
+    hideAiDraft(messageId);
+    try {
+      await discardAiDraft(conversationId, messageId);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "The draft wasn't discarded");
+    }
   }
 
-  async function sendMessage(conversationId: number, text: string) {
+  async function regenerateAiDraft(conversationId: number) {
+    if (aiBusy !== null || !latestMessage || latestMessage.sender !== "customer") return;
+    const messageId = latestMessage.id;
+    setAiBusy(conversationId);
+    setAiErrors(current => ({ ...current, [conversationId]: "" }));
+    try {
+      const result = await generateDraft(conversationId, messageId, latestMessage.text);
+      if (result.reply) {
+        setAiDrafts(current => ({
+          ...current, [conversationId]: { text: result.reply, message_id: messageId },
+        }));
+      }
+      else setAiErrors(current => ({ ...current, [conversationId]: "AI is unavailable for this conversation." }));
+    } catch (error) {
+      setAiErrors(current => ({ ...current, [conversationId]: error instanceof Error ? error.message : "Could not generate a reply" }));
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  async function sendMessage(conversationId: number, text: string, sourceId?: number) {
     try {
       // In the Test Customer's chat you write as the customer, and the AI answers.
       const isTest = conversationId === testConversation?.id;
-      const message = await (isTest ? postCustomerMessage : postMessage)(
-        conversationId,
-        text,
-      );
+      const message = isTest
+        ? await postCustomerMessage(conversationId, text)
+        : await postMessage(conversationId, text, sourceId);
       setDraft({ conversationId, text: "" });
-      removeAiDraft(conversationId);
       setMessagesByConversation((current) => ({
         ...current,
         [conversationId]: [...(current[conversationId] ?? []), message],
@@ -238,40 +278,35 @@ function AgentConsolePage() {
           draft={draftText}
           onDraftChange={(text) =>
             selectedConversation &&
-            setDraft({ conversationId: selectedConversation.id, text })
+            setDraft({ conversationId: selectedConversation.id, text, aiSourceId: text && draft.conversationId === selectedConversation.id ? draft.aiSourceId : undefined })
           }
           onUpdate={(changes) =>
             selectedConversation &&
             updateConversation(selectedConversation.id, changes)
           }
           onSend={(text) =>
-            selectedConversation && sendMessage(selectedConversation.id, text)
+            selectedConversation && sendMessage(selectedConversation.id, text, draft.conversationId === selectedConversation.id ? draft.aiSourceId : undefined)
           }
-          aiDraft={
-            selectedConversation
-              ? (aiDrafts[selectedConversation.id] ?? null)
-              : null
-          }
-          onSendAiDraft={() =>
-            selectedConversation &&
-            sendMessage(
-              selectedConversation.id,
-              aiDrafts[selectedConversation.id],
-            )
-          }
+          aiDraft={currentAiDraft?.text ?? null}
+          aiBusy={(aiBusy !== null && aiBusy === selectedId) || isAiWriting}
+          aiError={selectedId === null ? "" : aiErrors[selectedId] ?? ""}
+          onSendAiDraft={() => {
+            if (selectedConversation && currentAiDraft) {
+              sendMessage(selectedConversation.id, currentAiDraft.text, currentAiDraft.messageId);
+            }
+          }}
           onEditAiDraft={() => {
-            if (!selectedConversation) return;
-            setDraft({
-              conversationId: selectedConversation.id,
-              text: aiDrafts[selectedConversation.id],
-            });
-            removeAiDraft(selectedConversation.id);
+            if (!selectedConversation || !currentAiDraft) return;
+            setDraft({ conversationId: selectedConversation.id, text: currentAiDraft.text, aiSourceId: currentAiDraft.messageId });
+            hideAiDraft(currentAiDraft.messageId);
           }}
           onRegenerateAiDraft={() =>
             selectedConversation && regenerateAiDraft(selectedConversation.id)
           }
           onDiscardAiDraft={() =>
-            selectedConversation && removeAiDraft(selectedConversation.id)
+            selectedConversation &&
+            currentAiDraft &&
+            discardDraft(selectedConversation.id, currentAiDraft.messageId)
           }
         />
       )}

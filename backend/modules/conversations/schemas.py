@@ -38,6 +38,7 @@ class MessageCreate(BaseModel):
     """
 
     text: str = Field(min_length=1)
+    ai_source_message_id: int | None = Field(default=None, gt=0)
 
 
 class MessageOut(ORMModel):
@@ -95,7 +96,15 @@ class ConversationOut(ORMModel):
     customer: CustomerSummary
 
 
+class AIDraft(BaseModel):
+    """Review First: the AI's reply to the latest customer message, for a human agent to approve."""
+
+    message_id: int
+    text: str | None  # None while the AI is still writing it
+
+
 class ConversationDetail(ConversationOut):
     """An open conversation: everything in the inbox row plus its messages."""
 
     messages: list[MessageOut]
+    ai_draft: AIDraft | None = None

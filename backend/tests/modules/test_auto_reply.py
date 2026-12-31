@@ -9,9 +9,8 @@ import json
 
 import pytest
 from core.config import settings
-from integrations.ai_agent import router as ai_router
-from integrations.channels import facebook
-from modules.conversations import service
+from integrations.ai_agent import auto_reply
+from integrations.channels import facebook, whatsapp
 from modules.conversations.models import Conversation, Message
 from modules.customers.models import Customer, CustomerIdentity
 from sqlalchemy.orm import Session
@@ -28,13 +27,13 @@ def fakes(db, monkeypatch):
     monkeypatch.setattr(settings, "META_APP_SECRET", "secret")
     monkeypatch.setattr(facebook, "get_name", lambda user_id: "Yousef")
     monkeypatch.setattr(
-        service,
+        auto_reply,
         "SessionLocal",
         lambda: Session(bind=db.connection(), join_transaction_mode="create_savepoint"),
     )
     asked, sent = [], []
 
-    def fake_ask_agent(actor, message, **kwargs):
+    def fake_ask_agent(actor, message, conversation_id, message_id):
         asked.append(message)
         return {
             "reply": f"AI: {message}",
@@ -45,7 +44,7 @@ def fakes(db, monkeypatch):
             "requires_review": False,
         }
 
-    monkeypatch.setattr(ai_router, "ask_agent", fake_ask_agent)
+    monkeypatch.setattr(auto_reply, "ask_agent", fake_ask_agent)
     monkeypatch.setattr(facebook, "send_text", lambda to, text: sent.append((to, text)))
     return asked, sent
 
@@ -56,7 +55,7 @@ def messenger_chat(db, **settings_) -> Conversation:
         CustomerIdentity(platform="facebook", platform_user_id=PSID, username="Yousef")
     )
     conversation = Conversation(
-        customer=customer, title="Hi", platform="facebook", **({"ai_mode": "auto_send"} | settings_)
+        customer=customer, title="Hi", **({"platform": "facebook", "ai_mode": "auto_send"} | settings_)
     )
     db.add(conversation)
     db.commit()
@@ -92,12 +91,19 @@ def test_signed_dm_gets_an_ai_reply(client, db, fakes):
     ]
 
 
-@pytest.mark.parametrize(
-    "settings_", [{"ai_paused": True}, {"status": "closed"}, {"ai_mode": "review_first"}]
-)
-def test_no_reply_when_the_ai_does_not_run_the_chat(client, db, fakes, settings_):
+def test_a_closed_chat_gets_no_reply(client, db, fakes):
+    """The message opens a new chat, which starts in Review First: a draft, nothing sent."""
+    _, sent = fakes
+    closed = messenger_chat(db, status="closed")
+
+    assert post(client, {"message": {"mid": "m_1", "text": "Hello?"}}).status_code == 200
+
+    assert sent == [] and texts(db, closed) == []
+
+
+def test_no_reply_when_the_ai_is_paused(client, db, fakes):
     asked, sent = fakes
-    messenger_chat(db, **settings_)
+    messenger_chat(db, ai_paused=True)
 
     assert post(client, {"message": {"mid": "m_1", "text": "Hello?"}}).status_code == 200
 
@@ -125,6 +131,72 @@ def test_a_failing_ai_or_send_never_fails_the_webhook(client, db, fakes, monkeyp
     monkeypatch.setattr(facebook, "send_text", broken)
 
     assert post(client, {"message": {"mid": "m_1", "text": "Hi"}}).status_code == 200
+
+
+def draft_of(client, conversation):
+    return client.get(f"/api/conversations/{conversation.id}").json()["ai_draft"]
+
+
+def test_review_first_writes_a_draft_and_sends_nothing(admin_client, db, fakes):
+    asked, sent = fakes
+    conversation = messenger_chat(db, ai_mode="review_first")
+
+    post(admin_client, {"message": {"mid": "m_1", "text": "Any hoodies?"}})
+
+    assert asked == ["Any hoodies?"] and sent == []
+    assert texts(db, conversation) == [("customer", "Any hoodies?")]
+    draft = draft_of(admin_client, conversation)
+    assert draft["text"] == "AI: Any hoodies?"
+
+    # A human agent approves it.
+    url = f"/api/conversations/{conversation.id}/messages"
+    body = {"text": draft["text"], "ai_source_message_id": draft["message_id"]}
+    assert admin_client.post(url, json=body).status_code == 201
+    assert sent == [(PSID, "AI: Any hoodies?")]
+    assert draft_of(admin_client, conversation) is None
+
+
+def test_discarded_draft_stays_discarded(admin_client, db, fakes):
+    conversation = messenger_chat(db, ai_mode="review_first")
+    post(admin_client, {"message": {"mid": "m_1", "text": "Hi"}})
+    message_id = draft_of(admin_client, conversation)["message_id"]
+
+    url = f"/api/conversations/{conversation.id}/ai-draft/{message_id}"
+    assert admin_client.delete(url).status_code == 204
+
+    assert draft_of(admin_client, conversation) is None
+
+
+def test_a_new_message_replaces_the_draft(admin_client, db, fakes):
+    conversation = messenger_chat(db, ai_mode="review_first")
+    post(admin_client, {"message": {"mid": "m_1", "text": "Hi"}})
+    post(admin_client, {"message": {"mid": "m_2", "text": "Any hoodies?"}})
+    assert draft_of(admin_client, conversation)["text"] == "AI: Any hoodies?"
+
+
+def test_failed_ai_leaves_no_draft(admin_client, db, fakes, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("AI is down")
+
+    monkeypatch.setattr(auto_reply, "ask_agent", broken)
+    conversation = messenger_chat(db, ai_mode="review_first")
+    post(admin_client, {"message": {"mid": "m_1", "text": "Hi"}})
+    assert draft_of(admin_client, conversation) is None
+
+
+def test_whatsapp_reply_is_saved_but_not_sent(db, fakes, monkeypatch):
+    asked, _ = fakes
+    sent = []
+    monkeypatch.setattr(whatsapp, "send_text", lambda to, text: sent.append((to, text)))
+    conversation = messenger_chat(db, platform="whatsapp")
+    message = Message(conversation_id=conversation.id, sender="customer", text="Hi")
+    db.add(message)
+    db.commit()
+
+    auto_reply.auto_reply(conversation.id, message.id)
+
+    assert asked == ["Hi"] and sent == []
+    assert texts(db, conversation) == [("customer", "Hi"), ("agent", "AI: Hi")]
 
 
 def test_test_customer_message_gets_a_reply(admin_client, db, fakes):

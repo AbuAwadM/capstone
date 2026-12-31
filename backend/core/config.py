@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     OPENROUTER_API_KEY: str = ""
     HERMES_HOME: str = ""
     OMNISHOP_MODEL: str = ""
+    OMNISHOP_VISION_MODEL: str = ""
 
     @field_validator("SECRET_KEY")
     def secret_key_long_enough(cls, v: str) -> str:
@@ -58,6 +59,11 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # .env values only reach `settings`; the agent reads os.environ. A real env var wins.
-for _name in ("OPENROUTER_API_KEY", "HERMES_HOME", "OMNISHOP_MODEL"):
+for _name in (
+    "OPENROUTER_API_KEY",
+    "HERMES_HOME",
+    "OMNISHOP_MODEL",
+    "OMNISHOP_VISION_MODEL",
+):
     if getattr(settings, _name):
         os.environ.setdefault(_name, getattr(settings, _name))

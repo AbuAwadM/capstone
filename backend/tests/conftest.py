@@ -23,6 +23,7 @@ from core.config import settings  # noqa: E402
 from core.security import hash_password  # noqa: E402
 from db.database import _normalize_url, get_db  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from integrations.ai_agent import auto_reply  # noqa: E402
 from main import app  # noqa: E402  (also registers every model)
 from modules.agents.models import HumanAgent  # noqa: E402
 from modules.auth import login_limit  # noqa: E402
@@ -75,6 +76,17 @@ def engine():
 def no_login_blocks():
     """The failed-login counter lives in memory, so it would carry over between tests."""
     login_limit._failures.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_ai(monkeypatch):
+    """Incoming messages make the AI answer, in its own session on the development database.
+    Keep it out; the tests about the AI's answers set up their own."""
+
+    def off():
+        raise RuntimeError("The AI is off in tests")
+
+    monkeypatch.setattr(auto_reply, "SessionLocal", off)
 
 
 @pytest.fixture
