@@ -24,6 +24,14 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/auth/me"): LOGIN,
     ("GET", "/api/conversations"): LOGIN,
     ("GET", "/api/conversations/{conversation_id}"): LOGIN,
+    ("POST", "/api/conversations/{conversation_id}/messages"): LOGIN,
+    ("GET", "/api/webhooks/whatsapp"): PUBLIC,  # checked by the verify token
+    ("POST", "/api/webhooks/whatsapp"): PUBLIC,  # checked by Meta's signature
+    ("GET", "/api/webhooks/facebook"): PUBLIC,  # checked by the verify token
+    ("POST", "/api/webhooks/facebook"): PUBLIC,  # checked by Meta's signature
+    ("GET", "/api/webhooks/instagram"): PUBLIC,  # checked by the verify token
+    ("POST", "/api/webhooks/instagram"): PUBLIC,  # checked by Meta's signature
+    ("PATCH", "/api/conversations/{conversation_id}"): LOGIN,
     ("GET", "/api/customers"): "viewCustomers",
     ("GET", "/api/customers/{customer_id}"): "viewCustomers",
     ("GET", "/api/orders"): "viewOrders",

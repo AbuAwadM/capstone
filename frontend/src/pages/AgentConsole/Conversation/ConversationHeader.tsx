@@ -1,4 +1,5 @@
 import type { Conversation, ConversationUpdate } from "@/api/conversations";
+import Badge from "@/components/ui/Badge";
 import ButtonGroup from "@/components/ui/ButtonGroup";
 import OptionBadge from "@/components/ui/OptionBadge";
 import PlatformBadge from "@/components/ui/PlatformBadge";
@@ -54,6 +55,7 @@ function ConversationHeader({
 
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <PlatformBadge platform={conversation.platform} />
+        {conversation.is_comment && <Badge>Comment</Badge>}
       </div>
     </header>
   );

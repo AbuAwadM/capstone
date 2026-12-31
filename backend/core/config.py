@@ -20,6 +20,16 @@ class Settings(BaseSettings):
     # How long an invite link works.
     INVITE_DAYS: int = 7
 
+    # WhatsApp Cloud API. Empty = not connected.
+    WHATSAPP_ACCESS_TOKEN: str = ""
+    WHATSAPP_APP_SECRET: str = ""
+    WHATSAPP_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_VERIFY_TOKEN: str = ""
+    # Messenger, Instagram and Facebook comments: one Meta app, separate from WhatsApp's.
+    META_APP_SECRET: str = ""
+    META_VERIFY_TOKEN: str = ""
+    FACEBOOK_PAGE_ACCESS_TOKEN: str = ""
+
     @field_validator("SECRET_KEY")
     def secret_key_long_enough(cls, v: str) -> str:
         if len(v) < 32:

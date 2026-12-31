@@ -20,6 +20,7 @@ from db.database import Base, _normalize_url, get_db  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402  (also registers every model)
 from modules.agents.models import HumanAgent  # noqa: E402
+from modules.auth import login_limit  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
@@ -51,6 +52,12 @@ def engine():
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def no_login_blocks():
+    """The failed-login counter lives in memory, so it would carry over between tests."""
+    login_limit._failures.clear()
 
 
 @pytest.fixture

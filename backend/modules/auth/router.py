@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from modules.agents.models import HumanAgent
-from modules.auth import service
+from modules.auth import login_limit, service
 from modules.auth.dependencies import CurrentAgent, permissions_for
 from modules.auth.schemas import AcceptInviteIn, LoginIn, MeOut
 
@@ -43,9 +43,12 @@ def _me(agent: HumanAgent) -> MeOut:
 @router.post("/login", response_model=MeOut)
 def login(body: LoginIn, response: Response, db: DbSession):
     """Log in with email and password. Sets the session cookie."""
+    login_limit.check(body.email)
     agent = service.authenticate(db, body.email, body.password)
     if agent is None:
+        login_limit.record_failure(body.email)
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    login_limit.clear(body.email)
     _set_session_cookie(response, agent)
     return _me(agent)
 

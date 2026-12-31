@@ -19,6 +19,8 @@ export interface Conversation {
   ai_mode: AIMode;
   ai_paused: boolean;
   last_message_at: string; // ISO date
+  /** A public comment on a post: the reply is public too. */
+  is_comment: boolean;
   customer: CustomerSummary;
 }
 
@@ -64,4 +66,25 @@ export function fetchCustomerConversations(customerId: number, signal?: AbortSig
 
 export function fetchConversation(id: number, signal?: AbortSignal) {
   return getJson<ConversationDetail>(`${BASE_URL}/${id}`, signal);
+}
+
+async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown): Promise<T> {
+  const response = await apiFetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail ?? "Request failed");
+  return data as T;
+}
+
+/** Sends a reply to the customer on their channel. */
+export function postMessage(id: number, text: string) {
+  return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text });
+}
+
+/** Saves changes from the conversation header, e.g. Resolve. */
+export function patchConversation(id: number, changes: ConversationUpdate) {
+  return sendJson<Conversation>("PATCH", `${BASE_URL}/${id}`, changes);
 }
