@@ -3,6 +3,7 @@ from typing import Annotated
 import httpx
 from db.database import get_db
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from integrations.channels import facebook, instagram, whatsapp
@@ -67,9 +68,21 @@ def get_conversation(conversation_id: int, db: DbSession):
 @router.post("/{conversation_id}/messages", response_model=MessageOut, status_code=201)
 def send_message(conversation_id: int, body: MessageCreate, db: DbSession):
     """Send a reply to the customer, then save it. A comment gets a public reply."""
-    conversation = db.get(Conversation, conversation_id)
+    conversation = db.execute(select(Conversation).where(Conversation.id == conversation_id).with_for_update()).scalar_one_or_none()
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
+    if body.ai_source_message_id is not None:
+        from integrations.ai_agent.session_reset import reset_boundary
+        from integrations.ai_agent.localization import is_reset_command
+        from integrations.ai_agent.media import AIMessageImage
+        latest = db.execute(select(Message).where(Message.conversation_id == conversation_id)
+                            .order_by(Message.id.desc()).limit(1)).scalar_one_or_none()
+        cutoff = reset_boundary(db, conversation_id)
+        if (not latest or latest.id != body.ai_source_message_id or latest.sender != "customer"
+                or conversation.status == "closed" or conversation.ai_paused or conversation.is_comment
+                or conversation.ai_mode != "review_first"
+                or (latest.id <= cutoff and not (latest.id == cutoff and is_reset_command(latest.text) and not db.get(AIMessageImage, latest.id)))):
+            raise HTTPException(status_code=409, detail="The AI draft is no longer current. Generate a new response.")
     if conversation.platform not in CHANNELS:
         raise HTTPException(status_code=400, detail="This channel isn't connected yet")
 
@@ -105,7 +118,7 @@ def update_conversation(
     conversation_id: int, body: ConversationUpdate, db: DbSession, agent: CurrentAgent
 ):
     """Save changes from the conversation header, e.g. Resolve."""
-    conversation = db.get(Conversation, conversation_id)
+    conversation = db.execute(select(Conversation).where(Conversation.id == conversation_id).with_for_update()).scalar_one_or_none()
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     changes = body.model_dump(exclude_unset=True, exclude_none=True)

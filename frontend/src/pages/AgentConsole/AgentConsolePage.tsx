@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { generateDraft } from "@/api/ai";
+import { useAuth } from "@/hooks/useAuth";
+import BusinessAssistant from "./BusinessAssistant";
 import {
   fetchConversation,
   fetchConversations,
@@ -30,12 +33,16 @@ function AgentConsolePage() {
   const [messagesErrors, setMessagesErrors] = useState<Record<number, string>>(
     {},
   );
-  const [aiDrafts, setAiDrafts] = useState<Record<number, string>>({});
+  const [aiDrafts, setAiDrafts] = useState<Record<number, { text: string; messageId: number }>>({});
+  const [aiBusy, setAiBusy] = useState<number | null>(null);
+  const [aiErrors, setAiErrors] = useState<Record<number, string>>({});
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const { agent } = useAuth();
   const [inboxQuery, setInboxQuery] = useState("");
   const [inboxStatusFilter, setInboxStatusFilter] =
     useState<ConversationStatus | null>(null);
   // The half-typed reply, tagged with its conversation so it doesn't follow you to another chat.
-  const [draft, setDraft] = useState<{ conversationId: number; text: string }>({
+  const [draft, setDraft] = useState<{ conversationId: number; text: string; aiSourceId?: number }>({
     conversationId: -1,
     text: "",
   });
@@ -78,6 +85,11 @@ function AgentConsolePage() {
       : messagesByConversation[selectedId]?.toSorted((a, b) =>
           a.created_at.localeCompare(b.created_at),
         );
+  const latestMessage = selectedMessages?.reduce<Message | undefined>((latest, item) =>
+    !latest || item.id > latest.id ? item : latest, undefined);
+  const selectedAiDraft = selectedId === null ? undefined : aiDrafts[selectedId];
+  const currentAiDraft = selectedAiDraft && selectedAiDraft.messageId === latestMessage?.id
+    ? selectedAiDraft : undefined;
   const selectedMessagesError =
     selectedId === null ? null : (messagesErrors[selectedId] ?? null);
 
@@ -142,14 +154,28 @@ function AgentConsolePage() {
     });
   }
 
-  // TODO (AI phase): ask the AI for a new draft. Nothing creates drafts yet.
-  function regenerateAiDraft(conversationId: number) {
+  async function regenerateAiDraft(conversationId: number) {
+    if (aiBusy !== null || !latestMessage || latestMessage.sender !== "customer") return;
+    const messageId = latestMessage.id;
+    setAiBusy(conversationId);
+    setAiErrors(current => ({ ...current, [conversationId]: "" }));
     removeAiDraft(conversationId);
+    try {
+      const result = await generateDraft(conversationId, messageId, latestMessage.text);
+      if (result.reply) setAiDrafts(current => ({
+        ...current, [conversationId]: { text: result.reply!, messageId },
+      }));
+      else setAiErrors(current => ({ ...current, [conversationId]: "AI is unavailable for this conversation." }));
+    } catch (error) {
+      setAiErrors(current => ({ ...current, [conversationId]: error instanceof Error ? error.message : "Could not generate a reply" }));
+    } finally {
+      setAiBusy(null);
+    }
   }
 
-  async function sendMessage(conversationId: number, text: string) {
+  async function sendMessage(conversationId: number, text: string, sourceId?: number) {
     try {
-      const message = await postMessage(conversationId, text);
+      const message = await postMessage(conversationId, text, sourceId);
       setDraft({ conversationId, text: "" });
       removeAiDraft(conversationId);
       setMessagesByConversation((current) => ({
@@ -162,7 +188,15 @@ function AgentConsolePage() {
   }
 
   return (
-    <div className="grid h-full grid-cols-4 grid-rows-1 gap-4 p-4">
+    <div className="flex h-full min-h-0 flex-col">
+      {agent?.role === "admin" && (
+        <div className="flex shrink-0 justify-end px-4 pt-3">
+          <button type="button" onClick={() => setAssistantOpen(true)}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white">Business AI Assistant</button>
+        </div>
+      )}
+      {assistantOpen && agent?.role === "admin" && <BusinessAssistant onClose={() => setAssistantOpen(false)} />}
+      <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-1 gap-4 p-4">
       <InboxSection
         conversations={inboxConversations}
         isLoading={isLoading}
@@ -181,33 +215,27 @@ function AgentConsolePage() {
         draft={draftText}
         onDraftChange={(text) =>
           selectedConversation &&
-          setDraft({ conversationId: selectedConversation.id, text })
+          setDraft({ conversationId: selectedConversation.id, text, aiSourceId: text && draft.conversationId === selectedConversation.id ? draft.aiSourceId : undefined })
         }
         onUpdate={(changes) =>
           selectedConversation &&
           updateConversation(selectedConversation.id, changes)
         }
         onSend={(text) =>
-          selectedConversation && sendMessage(selectedConversation.id, text)
+          selectedConversation && sendMessage(selectedConversation.id, text, draft.conversationId === selectedConversation.id ? draft.aiSourceId : undefined)
         }
-        aiDraft={
-          selectedConversation
-            ? (aiDrafts[selectedConversation.id] ?? null)
-            : null
-        }
-        onSendAiDraft={() =>
-          selectedConversation &&
-          sendMessage(
-            selectedConversation.id,
-            aiDrafts[selectedConversation.id],
-          )
-        }
+        aiDraft={currentAiDraft?.text ?? null}
+        aiBusy={aiBusy !== null}
+        canGenerateAiDraft={latestMessage?.sender === "customer" && selectedConversation?.status !== "closed"}
+        aiError={selectedId === null ? "" : aiErrors[selectedId] ?? ""}
+        onSendAiDraft={() => {
+          if (selectedConversation && currentAiDraft) {
+            sendMessage(selectedConversation.id, currentAiDraft.text, currentAiDraft.messageId);
+          }
+        }}
         onEditAiDraft={() => {
-          if (!selectedConversation) return;
-          setDraft({
-            conversationId: selectedConversation.id,
-            text: aiDrafts[selectedConversation.id],
-          });
+          if (!selectedConversation || !currentAiDraft) return;
+          setDraft({ conversationId: selectedConversation.id, text: currentAiDraft.text, aiSourceId: currentAiDraft.messageId });
           removeAiDraft(selectedConversation.id);
         }}
         onRegenerateAiDraft={() =>
@@ -218,6 +246,7 @@ function AgentConsolePage() {
         }
       />
       <InfoSection />
+      </div>
     </div>
   );
 }

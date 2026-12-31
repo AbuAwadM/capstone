@@ -15,6 +15,9 @@ interface ConversationComposerProps {
   onSend: (text: string) => void;
   /** Review First only: the AI's suggested reply, or null when there is none. */
   aiDraft: string | null;
+  aiBusy: boolean;
+  canGenerateAiDraft: boolean;
+  aiError: string;
   onSendAiDraft: () => void;
   onEditAiDraft: () => void;
   onRegenerateAiDraft: () => void;
@@ -28,6 +31,9 @@ function ConversationComposer({
   onTextChange,
   onSend,
   aiDraft,
+  aiBusy,
+  canGenerateAiDraft,
+  aiError,
   onSendAiDraft,
   onEditAiDraft,
   onRegenerateAiDraft,
@@ -43,10 +49,10 @@ function ConversationComposer({
           <Bot size={20} className="shrink-0 text-violet-600" aria-hidden />
           <div>
             <p className="text-sm font-medium text-gray-900">
-              The AI agent is running this chat
+              Auto-Send mode
             </p>
             <p className="text-xs text-gray-500">
-              Switch to Human Mode to reply yourself.
+              Automatic replies require server configuration. Switch to Human Mode to reply yourself.
             </p>
           </div>
         </div>
@@ -78,7 +84,14 @@ function ConversationComposer({
 
   return (
     <div className="shrink-0 border-t border-gray-200 px-4 py-3">
-      {mode === "review_first" && aiDraft && (
+      {mode === "review_first" && !isPublicReply && aiError && <p role="alert" className="mb-2 text-xs text-red-700" dir="auto">{aiError}</p>}
+      {mode === "review_first" && !isPublicReply && !aiDraft && (
+        <button type="button" onClick={onRegenerateAiDraft} disabled={aiBusy || !canGenerateAiDraft}
+          className="mb-2 rounded-lg border border-violet-300 px-3 py-2 text-sm text-violet-700 disabled:opacity-50">
+          {aiBusy ? "Generating…" : "Generate AI reply / توليد رد"}
+        </button>
+      )}
+      {mode === "review_first" && !isPublicReply && aiDraft && (
         <AiDraftCard
           text={aiDraft}
           onSend={onSendAiDraft}
@@ -97,6 +110,7 @@ function ConversationComposer({
         className="flex items-end gap-2 rounded-2xl border border-gray-200 bg-white py-1.5 pl-4 pr-1.5 transition-shadow focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/20"
       >
         <textarea
+          dir="auto"
           rows={1}
           value={text}
           onChange={(event) => onTextChange(event.target.value)}

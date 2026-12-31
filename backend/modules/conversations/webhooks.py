@@ -12,11 +12,16 @@ from typing import Annotated
 
 from core.config import settings
 from db.database import get_db
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from integrations.channels import facebook, instagram
+from integrations.ai_agent.media import AIMessageImage, channel_image_reference
+from integrations.ai_agent.vision import ImageReference
+from integrations.ai_agent.localization import is_reset_command
+from integrations.ai_agent.session_reset import reset_context
+from integrations.ai_agent.auto_reply import auto_reply, enabled as auto_reply_enabled
 from integrations.channels.whatsapp import signature_is_valid
 from modules.conversations.models import (
     CommentThread,
@@ -90,7 +95,7 @@ def verify_meta(token: VerifyToken, challenge: Challenge):
 
 
 @router.post("/whatsapp")
-def receive_whatsapp(body: WhatsAppBody, db: DbSession):
+def receive_whatsapp(body: WhatsAppBody, db: DbSession, background_tasks: BackgroundTasks):
     values = [c.get("value", {}) for e in body.get("entry", []) for c in e.get("changes", [])]
     for value in values:
         contacts = value.get("contacts", [])
@@ -99,21 +104,22 @@ def receive_whatsapp(body: WhatsAppBody, db: DbSession):
             "whatsapp",
             value.get("messages", []),
             lambda message, contacts=contacts: save_whatsapp_message(db, contacts, message),
+            background_tasks,
         )
     return {"status": "ok"}
 
 
 @router.post("/facebook")
-def receive_facebook(body: MetaBody, db: DbSession):
-    return receive_meta(db, body, "facebook", facebook)
+def receive_facebook(body: MetaBody, db: DbSession, background_tasks: BackgroundTasks):
+    return receive_meta(db, body, "facebook", facebook, background_tasks)
 
 
 @router.post("/instagram")
-def receive_instagram(body: MetaBody, db: DbSession):
-    return receive_meta(db, body, "instagram", instagram)
+def receive_instagram(body: MetaBody, db: DbSession, background_tasks: BackgroundTasks):
+    return receive_meta(db, body, "instagram", instagram, background_tasks)
 
 
-def receive_meta(db: Session, body: dict, platform: str, channel) -> dict:
+def receive_meta(db: Session, body: dict, platform: str, channel, background_tasks=None) -> dict:
     """Messenger and Instagram use the same format: chats in "messaging", comments in "changes"."""
     for entry in body.get("entry", []):
         save_each(
@@ -121,6 +127,7 @@ def receive_meta(db: Session, body: dict, platform: str, channel) -> dict:
             platform,
             entry.get("messaging", []),
             lambda event: save_chat_event(db, platform, channel, event),
+            background_tasks,
         )
         own_id = entry.get("id")  # our Page or Instagram account
         save_each(
@@ -132,39 +139,50 @@ def receive_meta(db: Session, body: dict, platform: str, channel) -> dict:
     return {"status": "ok"}
 
 
-def save_each(db: Session, platform: str, events: Iterable, save: Callable) -> None:
+def save_each(db: Session, platform: str, events: Iterable, save: Callable, background_tasks=None) -> None:
     """Save events one by one, so a bad one doesn't lose the others or make Meta resend them all.
 
     Database outages aren't caught: they answer 500, and Meta tries again later.
     """
+    saved = []
     for event in events:
         try:
             with db.begin_nested():
-                save(event)
+                item = save(event)
+            if item is not None:
+                saved.append(item)
         except IntegrityError:
             pass  # Meta sent it twice at the same moment; the other request saved it
         except (KeyError, TypeError, AttributeError, ValueError, DataError) as error:
             # Only the kind of error: the event itself holds a customer's message.
             logger.warning("Skipped a %s event: %s", platform, type(error).__name__)
     db.commit()
+    if background_tasks is not None and auto_reply_enabled():
+        for conversation_id, message_id in saved:
+            background_tasks.add_task(auto_reply, conversation_id, message_id)
 
 
 # ---------- Private chats ----------
 
 
-def save_whatsapp_message(db: Session, contacts: list[dict], message: dict) -> None:
+def save_whatsapp_message(db: Session, contacts: list[dict], message: dict):
     phone = message.get("from")
     if not phone or not is_new(db, message["id"]):
         return  # no phone number to reply to, or already saved
     names = {c.get("wa_id"): c["profile"]["name"] for c in contacts}
+    image = None
     if message["type"] == "text":
         text = message["text"]["body"]
+    elif message["type"] == "image":
+        payload = message.get("image") or {}
+        image = channel_image_reference("whatsapp", payload.get("id"))
+        text = (payload.get("caption") or "[image message]") if image else "[image message]"
     else:
         text = f"[{message['type']} message]"
-    save_message(db, "whatsapp", phone, names.get(phone, phone), text)
+    return save_message(db, "whatsapp", phone, names.get(phone, phone), text, image)
 
 
-def save_chat_event(db: Session, platform: str, channel, event: dict) -> None:
+def save_chat_event(db: Session, platform: str, channel, event: dict):
     message = event.get("message")
     # Skip read receipts, the shop's own messages, deleted messages and repeats.
     if not message or message.get("is_echo") or message.get("is_deleted"):
@@ -173,14 +191,22 @@ def save_chat_event(db: Session, platform: str, channel, event: dict) -> None:
     if not is_new(db, message["mid"]):
         return
     text = message.get("text")
+    attachments = message.get("attachments") or []
+    image = None
+    for attachment in attachments:
+        if attachment.get("type") == "image":
+            image = channel_image_reference(platform, (attachment.get("payload") or {}).get("url"))
+            if image:
+                break
+    if not image and any(a.get("type") == "image" for a in attachments):
+        text = "[image message]"
     if not text:
-        attachments = message.get("attachments") or [{}]
-        text = f"[{attachments[0].get('type', 'unsupported')} message]"
+        text = "[image message]" if image else f"[{(attachments or [{}])[0].get('type', 'unsupported')} message]"
     known = (
         db.query(CustomerIdentity).filter_by(platform=platform, platform_user_id=user_id).first()
     )
     name = known.username or "" if known else channel.get_name(user_id)
-    save_message(db, platform, user_id, name, text)
+    return save_message(db, platform, user_id, name, text, image)
 
 
 def is_new(db: Session, event_id: str) -> bool:
@@ -193,7 +219,7 @@ def is_new(db: Session, event_id: str) -> bool:
     return True
 
 
-def save_message(db: Session, platform: str, user_id: str, name: str, text: str) -> None:
+def save_message(db: Session, platform: str, user_id: str, name: str, text: str, image: ImageReference | None = None):
     """Add a message to the customer's open chat, or start a new one."""
     customer = get_or_create_from_channel(db, platform, user_id, name[:100])
     db.flush()
@@ -204,9 +230,16 @@ def save_message(db: Session, platform: str, user_id: str, name: str, text: str)
         # Never a comment: the answer to a private message would be posted publicly.
         .filter(~Conversation.comment_thread.has())
         .order_by(Conversation.id.desc())
+        .with_for_update()
         .first()
     )
-    add_message(db, conversation or new_conversation(db, customer, platform, text), text)
+    conversation = conversation or new_conversation(db, customer, platform, text)
+    row = add_message(db, conversation, text)
+    if image:
+        db.add(AIMessageImage(message_id=row.id, platform=image.platform, reference=image.reference))
+    elif is_reset_command(text) and not conversation.ai_paused:
+        reset_context(db, conversation)
+    return conversation.id, row.id
 
 
 def new_conversation(db: Session, customer: Customer, platform: str, text: str) -> Conversation:
@@ -215,10 +248,12 @@ def new_conversation(db: Session, customer: Customer, platform: str, text: str) 
     return conversation
 
 
-def add_message(db: Session, conversation: Conversation, text: str) -> None:
+def add_message(db: Session, conversation: Conversation, text: str) -> Message:
     conversation.last_message_at = utc_now()
-    conversation.messages.append(Message(sender="customer", text=text))
+    row = Message(sender="customer", text=text)
+    conversation.messages.append(row)
     db.flush()
+    return row
 
 
 # ---------- Comments on posts ----------

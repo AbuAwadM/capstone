@@ -37,6 +37,7 @@ class MessageCreate(BaseModel):
     """
 
     text: str = Field(min_length=1)
+    ai_source_message_id: int | None = Field(default=None, gt=0)
 
 
 class MessageOut(ORMModel):

@@ -33,7 +33,7 @@ function AiDraftCard({
         <Sparkles size={14} aria-hidden />
         AI draft reply
       </h3>
-      <p className="mt-1.5 whitespace-pre-wrap text-sm text-gray-900">{text}</p>
+      <p dir="auto" className="mt-1.5 whitespace-pre-wrap text-sm text-gray-900">{text}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button onClick={onSend}>
           <SendHorizontal size={14} aria-hidden />

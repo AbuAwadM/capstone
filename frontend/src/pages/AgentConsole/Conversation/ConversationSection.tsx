@@ -17,6 +17,9 @@ interface ConversationSectionProps {
   onUpdate: (changes: ConversationUpdate) => void;
   onSend: (text: string) => void;
   aiDraft: string | null;
+  aiBusy: boolean;
+  canGenerateAiDraft: boolean;
+  aiError: string;
   onSendAiDraft: () => void;
   onEditAiDraft: () => void;
   onRegenerateAiDraft: () => void;
@@ -33,6 +36,9 @@ function ConversationSection({
   onUpdate,
   onSend,
   aiDraft,
+  aiBusy,
+  canGenerateAiDraft,
+  aiError,
   onSendAiDraft,
   onEditAiDraft,
   onRegenerateAiDraft,
@@ -58,6 +64,9 @@ function ConversationSection({
         onTextChange={onDraftChange}
         onSend={onSend}
         aiDraft={aiDraft}
+        aiBusy={aiBusy}
+        canGenerateAiDraft={canGenerateAiDraft}
+        aiError={aiError}
         onSendAiDraft={onSendAiDraft}
         onEditAiDraft={onEditAiDraft}
         onRegenerateAiDraft={onRegenerateAiDraft}

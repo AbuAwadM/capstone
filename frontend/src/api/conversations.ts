@@ -80,8 +80,8 @@ async function sendJson<T>(method: "POST" | "PATCH", url: string, body: unknown)
 }
 
 /** Sends a reply to the customer on their channel. */
-export function postMessage(id: number, text: string) {
-  return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text });
+export function postMessage(id: number, text: string, aiSourceMessageId?: number) {
+  return sendJson<Message>("POST", `${BASE_URL}/${id}/messages`, { text, ...(aiSourceMessageId ? { ai_source_message_id: aiSourceMessageId } : {}) });
 }
 
 /** Saves changes from the conversation header, e.g. Resolve. */
