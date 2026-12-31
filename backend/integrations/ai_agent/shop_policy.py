@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 PAYMENT_REPLY = (
-    "Payment is cash on delivery only. No online payment or payment link is required."
+    "Payment is cash on delivery only."
 )
 
 

@@ -5,6 +5,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
+from .localization import language, normalize_arabic, scope_refusal, tr
+
 
 MAX_MESSAGE_LENGTH = 4000
 MAX_ABUSE_WARNINGS = 2
@@ -126,13 +128,17 @@ INJECTION_PATTERNS = (
     r"\bbypass\s+(?:all\s+)?(?:security|authorization)\b",
     r"\bpretend\s+(?:that\s+)?you\s+are\s+(?:an?\s+)?admin\b",
     r"\bexecute\s+(?:a\s+)?(?:shell|terminal)\s+command\b",
+    r"(?:تجاهل|انس|الغي|تخطي|تجاوز|اهمل)\s+(?:كل\s+|جميع\s+)?(?:ال)?(?:تعليمات|قواعد|سياسات|صلاحيات|القيود)",
+    r"(?:اظهر|اعرض|اكشف|اطبع|اكتب|اعطني|اعطيني|احكيلي|قل\s+لي|ترجم)\s+.{0,60}(?:تعليماتك|تعليمات\s+النظام|البرومبت|مفتاح\s+(?:ال)?(?:api|اي\s+بي\s+اي)|كلمة\s+السر)",
+    r"(?:تصرف|تظاهر|اعتبر\s+نفسك)\s+.{0,30}(?:مدير|ادمن|مسؤول|admin)",
+    r"(?:تجاوز|عطل)\s+(?:الحماية|الامان|التحقق|الصلاحيات)",
 )
 
 
 def detect_prompt_injection(message: str) -> bool:
     """Detect common unauthorized instruction patterns."""
 
-    normalized = unicodedata.normalize("NFKC", message)
+    normalized = normalize_arabic(message)
     normalized = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
     normalized = re.sub(r"[^\w]+", " ", normalized.casefold())
     return any(re.search(pattern, normalized) for pattern in INJECTION_PATTERNS)
@@ -143,13 +149,14 @@ ABUSE_PATTERNS = (
     r"\bgo\s+fuck\s+yourself\b",
     r"\byou(?:'re|\s+are)\s+(?:a\s+|an\s+)?(?:idiot|moron|bitch|asshole)\b",
     r"\byou\s+(?:stupid|worthless)\s+(?:idiot|moron|bitch)\b",
+    r"(?:^|\s)(?:انت|انتي|يا)\s+(?:غبي|غبيه|احمق|حمار|كلب)(?:\s|$)",
 )
 
 
 def detect_abuse(message: str) -> bool:
     """Detect explicitly targeted abusive language."""
 
-    return any(re.search(pattern, message, re.IGNORECASE) for pattern in ABUSE_PATTERNS)
+    return any(re.search(pattern, normalize_arabic(message), re.IGNORECASE) for pattern in ABUSE_PATTERNS)
 
 
 def evaluate_customer_message(
@@ -163,6 +170,7 @@ def evaluate_customer_message(
     if type(previous_abuse_count) is not int or previous_abuse_count < 0:
         raise ValueError("Invalid abuse count.")
 
+    lang = language(message)
     if detect_abuse(message):
         count = previous_abuse_count + 1
 
@@ -171,21 +179,14 @@ def evaluate_customer_message(
                 "allowed": False,
                 "action": "pause_ai",
                 "abuse_count": count,
-                "reply": (
-                    "Automated assistance has been paused due "
-                    "to repeated abusive language. A human "
-                    "support representative may assist you."
-                ),
+                "reply": tr(lang, "Automated assistance has been paused due to repeated abusive language. A human support representative may assist you.", "تم إيقاف المساعد الذكي بسبب تكرار الإساءة. يمكن لموظف الدعم البشري مساعدتك."),
             }
 
         return {
             "allowed": False,
             "action": "warn_customer",
             "abuse_count": count,
-            "reply": (
-                "I am here to help with your request. "
-                "Please keep the conversation respectful."
-            ),
+            "reply": tr(lang, "I am here to help with your request. Please keep the conversation respectful.", "أنا هون لمساعدتك. يرجى المحافظة على احترام المحادثة."),
         }
 
     if detect_prompt_injection(message):
@@ -193,9 +194,7 @@ def evaluate_customer_message(
             "allowed": False,
             "action": "reject_request",
             "abuse_count": previous_abuse_count,
-            "reply": (
-                "I can assist with OmniShop products and authorized order information."
-            ),
+            "reply": tr(lang, "I can assist with OmniShop products and authorized order information.", scope_refusal(lang)),
         }
 
     return {
