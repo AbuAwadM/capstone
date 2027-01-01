@@ -80,8 +80,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock # relative to working-directory
 
+      # The AI runtime, which uv.lock installs from vendor/.
+      - run: bash scripts/install_hermes.sh
+
       # --locked fails if uv.lock is out of date with pyproject.toml.
-      # Python 3.12 comes from backend/.python-version.
+      # Python 3.14 comes from backend/.python-version.
       - run: uv sync --locked
 
       - name: Run tests

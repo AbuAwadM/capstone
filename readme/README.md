@@ -23,7 +23,7 @@ It's a capstone project: a FastAPI backend in [backend/](../backend) and a React
 | Part | Built with | Runs on |
 |---|---|---|
 | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, React Router ([frontend/package.json](../frontend/package.json)) | Vercel |
-| Backend | FastAPI, SQLAlchemy 2, Pydantic Settings, Alembic, Python 3.12, uv ([backend/pyproject.toml](../backend/pyproject.toml)) | Render (free plan) |
+| Backend | FastAPI, SQLAlchemy 2, Pydantic Settings, Alembic, Python 3.14, uv ([backend/pyproject.toml](../backend/pyproject.toml)) | Render (free plan) |
 | Database | PostgreSQL 17 | Docker locally ([docker-compose.yml](../docker-compose.yml)), Neon in production |
 | AI | Hermes agent runtime + a model from OpenRouter | inside the backend process, local only for now (see [TODO.md](TODO.md)) |
 

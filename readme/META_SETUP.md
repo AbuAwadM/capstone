@@ -6,6 +6,7 @@ How to set up the Meta side so customers' messages reach OmniShop and replies go
 - **Part B**: receive real messages on your own computer through a safe tunnel, connect the webhooks, test.
 - **Part C**: **WhatsApp**, which uses a separate Meta app.
 - **Part D**: moving the webhooks to production.
+- **Part E**: a separate test app, so local testing and production don't share webhooks.
 
 Sources: Meta's official docs, linked at each step. The Messenger and Instagram steps were researched on 18–19 December 2026 and tested with real messages on 19 December 2026 (results kept from the old guide). Key facts were re-checked on 25 December 2026. Meta changes its dashboard often: when a menu name doesn't match, use the **Check** under each step, which proves the step worked whatever the menu is called.
 
@@ -27,7 +28,7 @@ How the routes behave (all in [webhooks.py](../backend/modules/conversations/web
 - **POST** (every event): checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret, which is how Meta signs: [Messenger webhooks](https://developers.facebook.com/docs/messenger-platform/webhooks)). **An empty secret refuses everything.** Then it saves the customer, conversation and message, skips IDs it has seen (`processed_webhooks`), answers 200, and lets the AI answer in the background.
 - The code calls Graph API **v23.0**, which Meta lists as available until **8 October 2027**. The newest version listed is v26.0 ([versions](https://developers.facebook.com/docs/graph-api/changelog/versions)).
 
-**Two Meta apps:** Messenger and Instagram share one app (`META_*` values). WhatsApp has its own (`WHATSAPP_*` values).
+**Two Meta apps:** Messenger and Instagram share one app (`META_*` values). WhatsApp has its own (`WHATSAPP_*` values). Once production is live, add a separate **test app** for local work: [Part E](#part-e-a-separate-test-app-for-local-work).
 
 **Testing without Meta:** [SETUP.md → 1.4](SETUP.md#14-get-customers-chats-and-orders) explains the simulator, which sends correctly signed fake events through the same routes.
 
@@ -364,10 +365,35 @@ Use a **system user** in your business portfolio: **Business settings → System
 
 When the code is deployed ([DEPLOYMENT.md](DEPLOYMENT.md)):
 
-1. In Render → omnishop-api → Environment, add `META_APP_SECRET`, `META_VERIFY_TOKEN`, `FACEBOOK_PAGE_ACCESS_TOKEN` and the `WHATSAPP_*` values (a different verify token from your local one), and **Save and deploy** ([env vars](https://render.com/docs/configure-environment-variables)). Also list each key in [render.yaml](../render.yaml) with `sync: false`; today it lists only `DATABASE_URL`, `ALLOWED_ORIGINS` and `SECRET_KEY`.
+1. In Render → omnishop-api → Environment, add `META_APP_SECRET`, `META_VERIFY_TOKEN`, `FACEBOOK_PAGE_ACCESS_TOKEN` and the `WHATSAPP_*` values (a different verify token from your local one), and **Save and deploy** ([env vars](https://render.com/docs/configure-environment-variables)). The keys are already listed in [render.yaml](../render.yaml), without their values.
 2. Change the Callback URLs in B5, B6 and C2 to `https://omnishop-api.onrender.com/api/webhooks/{facebook|instagram|whatsapp}`. Give Meta the **Render** address, not Vercel's: Vercel's docs don't say whether a rewrite forwards the body unchanged, and the signature check depends on it.
 3. **Render's free service sleeps after 15 minutes** without traffic and takes about a minute to wake ([Render free](https://render.com/docs/free)), but Meta wants a 200 within 5 seconds. Open `https://omnishop-api.onrender.com/health` before a demo. If Meta unsubscribed you, repeat B5.5.
 4. Re-run the tests in B7 against production. Watch them in Render's **Logs → Live tail** ([logging](https://render.com/docs/logging)).
+
+---
+
+## Part E: A separate test app for local work
+
+**Not needed until production is live.** Until then, keep the existing app pointed at ngrok. After Part D its webhooks go to Render, so local testing needs its own app. The same Meta developer account can own both.
+
+| | Production app (**OmniShop Channels**) | Test app (e.g. **OmniShop Channels Test**) |
+|---|---|---|
+| Callback URLs | Render | ngrok |
+| Facebook Page | the shop's Page | a separate test Page |
+| Instagram | the shop's account | optional: a second professional account, linked to the test Page |
+| Values go in | Render → Environment | `backend/.env` |
+| Database | Neon | local Postgres (Docker) |
+
+**Don't connect both apps to the same Page.** Both would normally receive every message, so the customer could get two AI replies.
+
+These steps follow general knowledge of Meta's platform and haven't been tried in this project yet:
+
+1. Finish Part D first. The current values in `backend/.env` belong to the production app, so make sure they are in Render (and your password manager) before you replace them.
+2. Create a test Page (A3). For Instagram, also repeat A4 to A6 with the second account.
+3. Create the test app (A7 to A9) and give your teammates roles on it (A10). While it's unpublished, only people with a role can message it.
+4. Get a long-lived token for the **test Page** (A11, A12).
+5. Put the test app's three values in `backend/.env` with a new verify token (B1), and restart the backend.
+6. Connect the test app's webhooks to ngrok (B5, and B6 for Instagram), then run the tests in B7.
 
 ---
 

@@ -47,7 +47,7 @@ cd ../frontend && npm install               # only if package.json changed
 ```
 Then restart the backend.
 
-⚠️ **Use `uv run`, not plain `uv sync`.** Hermes (the AI runtime) is installed by hand and isn't in `uv.lock`. uv's docs say `uv sync` "will remove any packages that are not selected for installation", while `uv run` doesn't remove extra packages ([uv docs](https://docs.astral.sh/uv/concepts/projects/sync/)). On this machine `uv sync --dry-run` says it "Would uninstall 38 packages". If it happens anyway, see [2.5](#25-set-up-the-ai-agent).
+`uv sync` is safe now: Hermes (the AI runtime) is in `uv.lock`. It installs from `backend/vendor/hermes-agent`, so if that folder is missing, run `bash scripts/install_hermes.sh` from `backend/` first.
 
 ## 1.4 Get customers, chats and orders
 
@@ -171,7 +171,7 @@ docker compose stop
 | Simulator prints `403 Wrong signature` | The backend and the script use different `META_APP_SECRET`s. Start both with `META_APP_SECRET=local-test`. |
 | Simulator says `META_APP_SECRET is empty` | Put `META_APP_SECRET=local-test` before the command. |
 | AI answers 503, or the log says `Auto-reply skipped` | No `OPENROUTER_API_KEY` or `HERMES_HOME`, Hermes not installed, or the chat isn't in Auto-Send ([2.5](#25-set-up-the-ai-agent)). |
-| `ModuleNotFoundError: run_agent` | Hermes was uninstalled, usually by `uv sync`: `cd backend && uv pip install -e vendor/hermes-agent` |
+| `ModuleNotFoundError: run_agent`, or uv can't find `vendor/hermes-agent` | `cd backend && bash scripts/install_hermes.sh && uv sync` |
 | `column ... does not exist` | Your database is behind the code: `uv run alembic upgrade head` |
 | Autogenerate wrote an empty migration | The model's file isn't imported in `db/models.py`, or the model isn't saved |
 | `Address already in use` (8000 or 5173) | Another backend or frontend is still running. Stop it, or use another port: `uv run uvicorn main:app --port 8001` |
@@ -190,7 +190,7 @@ Meta and webhook problems: [META_SETUP.md → Troubleshooting](META_SETUP.md#tro
 | [Homebrew](https://brew.sh) | any | see brew.sh |
 | Git | any | `xcode-select --install` |
 | [uv](https://docs.astral.sh/uv/) | recent | `brew install uv` |
-| Python | **3.12** ([backend/.python-version](../backend/.python-version)) | uv installs it on the first `uv run` |
+| Python | **3.14** ([backend/.python-version](../backend/.python-version)) | uv installs it on the first `uv run` |
 | Node.js | **24** (what CI and deploy use) | `brew install node@24` |
 | Docker Desktop | recent | [docker.com](https://www.docker.com/products/docker-desktop/) |
 | ngrok | recent, only for real Meta messages | [META_SETUP.md → Part B](META_SETUP.md#part-b-receive-real-messages-on-your-computer) |
@@ -242,6 +242,7 @@ The frontend needs no env file.
 ```bash
 docker compose up -d --wait
 cd backend
+bash scripts/install_hermes.sh   # the AI runtime; needed before the first uv command
 uv run alembic upgrade head   # builds the 14 tables
 ```
 Create your login. Put your own name and email; it asks for the password twice and never shows it:
@@ -256,7 +257,7 @@ The seed refuses any database that isn't on `localhost`, so it can't touch Neon.
 
 ## 2.5 Set up the AI agent
 
-Skip this if you don't need AI replies; everything else works without it. How the agent works: [AI_AGENT.md](AI_AGENT.md).
+Skip steps 1 and 2 if you don't need AI replies; everything else works without them. How the agent works: [AI_AGENT.md](AI_AGENT.md).
 
 1. Put a free OpenRouter key in `backend/.env` as `OPENROUTER_API_KEY`.
 2. Make the Hermes folder and its config:
@@ -269,13 +270,12 @@ Skip this if you don't need AI replies; everything else works without it. How th
    EOF
    ```
    Then set `HERMES_HOME=/Users/<you>/.omnishop-hermes` in `backend/.env`. [core/config.py](../backend/core/config.py) copies the key and `HERMES_HOME` into the process environment, because Hermes reads them from there.
-3. Install Hermes **v1.0.4** into `backend/.venv`. It isn't a project dependency. `backend/vendor/` is gitignored, so on a new computer get it first:
+3. Install Hermes **v1.0.4**. The script downloads the pinned version into `backend/vendor/` (gitignored), and `uv sync` installs it. Every new computer needs this once, even without the AI, because `uv.lock` includes Hermes:
    ```bash
    cd backend
-   git clone --branch v1.0.4 --depth 1 --recurse-submodules https://github.com/NousResearch/hermes-agent.git vendor/hermes-agent
-   uv pip install -e vendor/hermes-agent
+   bash scripts/install_hermes.sh
+   uv sync
    ```
-   On this machine it's installed from `backend/vendor/hermes-agent` and `uv pip show hermes-agent` reports version `0.0.0`. I didn't test a fresh install on a clean computer. The old AI docs tested it on Python 3.14 under WSL with a dependency-override step; see [AI_AGENT.md → Hermes install notes](AI_AGENT.md#hermes-install-notes) if the plain install fails.
 4. Check it from `backend/`:
    ```bash
    uv run python -c "import run_agent; print('ok')"

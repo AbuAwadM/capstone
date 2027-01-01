@@ -24,7 +24,7 @@ git push -u origin my-feature
 **Frontend job:** `npm ci`, `npm run lint`, `npm run build` (Node 24).
 
 **Backend job**, against a real `postgres:17` service:
-1. `uv sync --locked` (fails if `uv.lock` is out of date)
+1. `bash scripts/install_hermes.sh`, then `uv sync --locked` (fails if `uv.lock` is out of date)
 2. `uv run pytest` (the AI database tests are skipped, see [TODO.md](TODO.md))
 3. `alembic upgrade head` then `alembic check` (fails if a model changed without a migration)
 4. A smoke test: creates an admin with a random password (`create_admin --password-stdin`), seeds the catalog, starts uvicorn, checks that `/api/conversations` gives 401 without a login, logs in, expects 14 products and 0 conversations, sends one signed simulated Messenger DM, then expects 1 conversation and 1 customer.
@@ -41,7 +41,7 @@ Render's auto-deploy is off (`autoDeployTrigger: "off"` in render.yaml) and Verc
 ## Render (backend)
 
 From [render.yaml](../render.yaml): service `omnishop-api`, free plan, region `oregon`, root `backend`.
-- **Build:** `pip install uv && uv sync --locked --no-dev && .venv/bin/alembic upgrade head`. Migrations run at the end of the build, once per deploy. If one fails, the deploy fails and the old version keeps running. They're in the build because Render's pre-deploy command is only for paid services ([Render deploys](https://render.com/docs/deploys)).
+- **Build:** `pip install uv && bash scripts/install_hermes.sh && uv sync --locked --no-dev && (.venv/bin/python -m compileall -q -x '/(tests|apps)/' .venv/lib vendor/hermes-agent || true) && .venv/bin/alembic upgrade head`. `compileall` keeps the first AI reply from taking minutes on 0.1 CPU. Migrations run at the end of the build, once per deploy. If one fails, the deploy fails and the old version keeps running. They're in the build because Render's pre-deploy command is only for paid services ([Render deploys](https://render.com/docs/deploys)).
 - **Start:** `.venv/bin/uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`. Health check: `/health`.
 - **Free plan:** spins down after 15 minutes without traffic and takes about a minute to wake ([Render free](https://render.com/docs/free)). Open the site a minute before a demo.
 - **Don't use Render's free Postgres:** it expires 30 days after creation ([Render free](https://render.com/docs/free)). That's why the database is on Neon.
@@ -80,7 +80,7 @@ From [render.yaml](../render.yaml): service `omnishop-api`, free plan, region `o
 |---|---|
 | `DATABASE_URL`, `ALLOWED_ORIGINS` (the Vercel URL) | Render → omnishop-api → Environment (`sync: false` in render.yaml) |
 | `SECRET_KEY` | Render makes it once (`generateValue: true`) |
-| `META_*`, `FACEBOOK_PAGE_ACCESS_TOKEN`, `WHATSAPP_*`, `OPENROUTER_API_KEY`, `HERMES_HOME`, `OMNISHOP_MODEL` | Render → Environment. **Not listed in render.yaml yet**: add each with `sync: false` ([TODO.md](TODO.md)). |
+| `META_*`, `FACEBOOK_PAGE_ACCESS_TOKEN`, `WHATSAPP_*`, `OPENROUTER_API_KEY`, `HERMES_HOME`, `OMNISHOP_MODEL` | Render → Environment. Listed in render.yaml except `OMNISHOP_MODEL`; `HERMES_HOME` has its value there. Type the others into the dashboard yourself. |
 | `RENDER_API_KEY`, `VERCEL_TOKEN` | GitHub → Settings → Environments → `production` → secrets (named in deploy.yml) |
 | `RENDER_SERVICE_ID`, `BACKEND_URL`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `FRONTEND_URL` | same environment → **variables** (deploy.yml reads them as `vars.`) |
 
@@ -89,11 +89,11 @@ Never set `DEBUG` on Render: it makes `/docs` public.
 ## Before the first real deploy
 
 These are in [TODO.md](TODO.md); they're here so you don't miss them:
-1. Decide how the AI runs on Render. Hermes isn't in `pyproject.toml`, so `uv sync --locked --no-dev` won't install it and every AI call will answer 503.
-2. Add the missing env vars to render.yaml and to Render.
+1. Hermes now installs during the Render build. After the first deploy, send one AI message and watch the memory: the free plan has 512 MB.
+2. Set the values of the env vars listed in render.yaml in the Render dashboard.
 3. Update Render's `DATABASE_URL`: the Neon password was reset on 2026-12-23 and Render still has the old one (from the old status file; *not checked*).
 4. Move the Meta Callback URLs to Render ([META_SETUP.md → Part D](META_SETUP.md#part-d-production)).
 
 ## Versions
 
-Node 24 (CI, deploy), Python 3.12 (`.python-version`, `PYTHON_VERSION=3.12.14` in render.yaml), Postgres 17 (docker-compose, CI), Render CLI 2.43.0, Vercel CLI 65.17.0. TypeScript is pinned to `~6.0.3`, and Dependabot skips TypeScript 7 and `@types/node` majors, because typescript-eslint 8 didn't support TypeScript 7 when the project was created.
+Node 24 (CI, deploy), Python 3.14 (`.python-version`, `PYTHON_VERSION=3.14.10` in render.yaml), Hermes v1.0.4 (`backend/scripts/install_hermes.sh`), Postgres 17 (docker-compose, CI), Render CLI 2.43.0, Vercel CLI 65.17.0. TypeScript is pinned to `~6.0.3`, and Dependabot skips TypeScript 7 and `@types/node` majors, because typescript-eslint 8 didn't support TypeScript 7 when the project was created.

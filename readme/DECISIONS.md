@@ -55,12 +55,9 @@ What was decided in planning, and the agreed specs for features not built yet. F
 - Risk: Render's free tier sleeps, so Meta's first download may time out. If so, upload the image bytes to each channel instead.
 - Tests: the public route serves only existing products' images; the AI reply includes the image when there is one.
 
-## 6. AI runtime on Render (undecided)
+## 6. AI runtime on Render: Hermes
 
-Hermes is installed by hand from the gitignored `backend/vendor/hermes-agent` (434 MB) and isn't in `pyproject.toml`, so Render can't install it. It accepts Python ≥ 3.11; the risk is its size against Render's 512 MB of RAM.
-- **A:** keep Hermes, as a git dependency.
-- **B (recommended in the planning notes):** our own small tool-calling loop against an OpenAI-compatible API. Smaller, and it lets the admin choose the provider.
-- **C:** OpenRouter only.
+Decided 2026-12-31: keep Hermes, as a locked dependency on Python 3.14 ([AI_AGENT.md](AI_AGENT.md#hermes-install-notes)). The risk is its memory use against Render's 512 MB.
 
 ### 7. Product CSV import (agreed)
 

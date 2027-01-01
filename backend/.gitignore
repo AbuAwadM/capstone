@@ -45,3 +45,6 @@ dist/
 
 # Local copy of Hermes Agent
 vendor/
+
+# Hermes private folder (made by scripts/install_hermes.sh)
+.hermes-home/

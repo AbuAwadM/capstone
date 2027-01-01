@@ -86,17 +86,14 @@ Expected delivery comes from `OMNISHOP_DELIVERY_DAYS` (Amman time zone) and is e
 
 ## Hermes install notes
 
-From the old DEPLOYMENT.md. Not re-tested.
-- It was tested on Ubuntu WSL with **Python 3.14** and Hermes **v1.0.4**, with Hermes' dependencies resolved together with the backend's: `uv pip compile pyproject.toml <hermes>/pyproject.toml --override <hermes overrides>`, then `uv pip sync`, then `uv pip install --no-deps -e <hermes>`.
-- The project itself runs **Python 3.12** ([.python-version](../backend/.python-version)), and on this machine Hermes runs on 3.12 too. The old notes say Hermes accepts Python ≥ 3.11.
-- Known conflict: Hermes v1.0.4 overrides Pillow to 13.0.0 while `browser-harness` 0.1.13 pins 12.3.0, so `uv pip check` reports one incompatibility. Browser tools aren't used.
-- Hermes isn't in `pyproject.toml` or `uv.lock`, so `uv sync` removes it and Render can't install it. This is the top item in [TODO.md](TODO.md).
+- [scripts/install_hermes.sh](../backend/scripts/install_hermes.sh) downloads Hermes **v1.0.4** (pinned commit) into `backend/vendor/`. `pyproject.toml` installs it from there as an editable package, because Hermes refuses normal builds.
+- The project runs **Python 3.14** because Hermes only declares its dependencies for 3.14.
+- `browser-harness` pins Pillow 12.3.0, but Hermes itself overrides it to 13.0.0. `pyproject.toml` has the same override, so `uv pip check` reports one mismatch. Browser tools aren't used.
 
 ## What changed from the old AI docs
 
 | Old docs said | The code says |
 |---|---|
-| Python 3.14 | the project is 3.12 |
 | 8 business tools | 10 tools: `list_categories` and `prepare_order` were added; customers get 7, admins 5 |
 | "Remaining dependencies": outbound delivery, automatic invocation after incoming messages | both exist now (`auto_reply`). Still missing: the draft and approval UI. |
 | `ai_order_drafts` is "registered automatically at app startup" | tables come only from Alembic migrations |

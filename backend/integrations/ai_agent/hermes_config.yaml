@@ -1,0 +1,4 @@
+# Hermes settings. scripts/install_hermes.sh copies this to .hermes-home/config.yaml.
+tools:
+  tool_search:
+    enabled: "off"

@@ -4,7 +4,7 @@ Most important first. One line each; details are in the linked file. Tick a box 
 
 ## Now: fixes
 
-- [ ] Decide how the AI runs on Render (Hermes isn't a dependency, so it can't be installed there, and `uv sync` removes it locally): keep Hermes as a git dependency, or replace it with a small tool-calling loop against an OpenAI-compatible API (recommended in the old notes, and it would also give the admin a provider choice). [AI_AGENT.md](AI_AGENT.md#hermes-install-notes)
+- [x] Run Hermes on Render: it is a locked dependency on Python 3.14, downloaded by `backend/scripts/install_hermes.sh`. [AI_AGENT.md](AI_AGENT.md#hermes-install-notes)
 - [ ] Save WhatsApp messages from users without a phone number (`from` missing) instead of dropping them. [CODE_REVIEW.md R1](CODE_REVIEW.md#bugs-and-risks)
 - [ ] Decide whether humans may reply on WhatsApp, and make the code and docs agree. [R2](CODE_REVIEW.md#bugs-and-risks)
 - [ ] Answer 409 instead of 500 when a customer has no identity on the conversation's channel. [R3](CODE_REVIEW.md#bugs-and-risks)
@@ -12,10 +12,11 @@ Most important first. One line each; details are in the linked file. Tick a box 
 
 ## Before the first real deploy
 
-- [ ] Add every backend env var to [render.yaml](../render.yaml) with `sync: false`, and set them in Render. [DEPLOYMENT.md](DEPLOYMENT.md#where-settings-and-secrets-live)
+- [ ] Set every env var listed in [render.yaml](../render.yaml) in the Render dashboard. [DEPLOYMENT.md](DEPLOYMENT.md#where-settings-and-secrets-live)
 - [ ] Put the new Neon password in Render's `DATABASE_URL`. [DEPLOYMENT.md](DEPLOYMENT.md#before-the-first-real-deploy)
 - [ ] Check the Render address in [frontend/vercel.json](../frontend/vercel.json).
 - [ ] Move the Meta Callback URLs to Render and re-test. [META_SETUP.md → Part D](META_SETUP.md#part-d-production)
+- [ ] After that, create the separate Meta test app and test Page for local work. [META_SETUP.md → Part E](META_SETUP.md#part-e-a-separate-test-app-for-local-work)
 - [ ] Restrict the Test Customer routes to admins (or to `DEBUG`). [R6](CODE_REVIEW.md#bugs-and-risks)
 
 ## Code cleanup (small, mechanical)
@@ -71,5 +72,4 @@ Most important first. One line each; details are in the linked file. Tick a box 
 4. **The `Suppliers` leftovers** (`backend/modules/suppliers/`, `frontend/src/pages/Suppliers/`): abandoned, or planned?
 5. **Telegram:** build it or hide it?
 6. **`dashboard` and `settings` placeholder modules:** delete until built, or keep as reminders?
-7. **Hermes on a new computer:** the setup steps were never tried from scratch here. Do you have a working install recipe beyond `uv pip install -e vendor/hermes-agent`?
-8. **The live Vercel URL** `capstone-gray-seven.vercel.app` and the Render name `omnishop-api`: still correct?
+7. **The live Vercel URL** `capstone-gray-seven.vercel.app` and the Render name `omnishop-api`: still correct?
