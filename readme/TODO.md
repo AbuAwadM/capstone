@@ -46,13 +46,13 @@ Most important first. One line each; details are in the linked file. Tick a box 
 
 ## Pages still on dummy data
 
-- [ ] Dashboard: a real endpoint, and the admin's name from the login instead of "Mohammad".
+- [x] Dashboard: a real endpoint, and the admin's name from the login instead of "Mohammad".
 - [ ] AI agents on the Agents page: an empty state until they have a backend.
 
 ## Tests
 
 - [ ] Run the 45 skipped AI database tests in CI. [T2](CODE_REVIEW.md#t-missing-tooling-and-tests)
-- [ ] Tests for the dashboard and settings endpoints when they exist.
+- [ ] Tests for the settings endpoint when it exists.
 - [ ] A few frontend unit tests (Vitest) for the pure helpers. [T3](CODE_REVIEW.md#t-missing-tooling-and-tests)
 
 ## Later
@@ -71,5 +71,5 @@ Most important first. One line each; details are in the linked file. Tick a box 
 3. **Was the Neon password updated in Render?** The 2026-12-23 notes say it still had the old one.
 4. **The `Suppliers` leftovers** (`backend/modules/suppliers/`, `frontend/src/pages/Suppliers/`): abandoned, or planned?
 5. **Telegram:** build it or hide it?
-6. **`dashboard` and `settings` placeholder modules:** delete until built, or keep as reminders?
+6. **`settings` placeholder module:** delete until built, or keep as a reminder?
 7. **The live Vercel URL** `capstone-gray-seven.vercel.app` and the Render name `omnishop-api`: still correct?

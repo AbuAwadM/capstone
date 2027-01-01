@@ -18,7 +18,7 @@ const sizeClasses = {
 };
 
 const baseClasses =
-  "bg-slate-800 text-center text-white transition-all shadow-md hover:shadow-lg hover:bg-slate-700 focus:bg-slate-700 focus:shadow-none active:bg-slate-700 active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none";
+  "text-center text-white transition-all shadow-md hover:shadow-lg hover:bg-slate-700 focus:bg-slate-700 focus:shadow-none active:bg-slate-700 active:shadow-none disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none";
 
 // Returns the rounding/border classes for a button based on its position in the group.
 function getPositionClasses(index: number, total: number): string {
@@ -46,7 +46,7 @@ function ButtonGroup({
           className={`${baseClasses} ${sizeClasses[size]} ${getPositionClasses(
             index,
             buttons.length,
-          )} ${button.active ? "bg-slate-700" : ""}`}
+          )} ${button.active ? "bg-slate-600" : "bg-slate-800"}`}
         >
           {button.label}
         </button>

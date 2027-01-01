@@ -68,7 +68,7 @@ capstone/
 │   │   ├── customers/       read-only customer list (customers come only from channels)
 │   │   ├── orders/          orders, status changes, stock
 │   │   ├── products/        products, categories, product images
-│   │   ├── dashboard/       empty, not built yet
+│   │   ├── dashboard/       shop totals, orders per day, top products
 │   │   └── settings/        empty, not built yet
 │   ├── integrations/
 │   │   ├── ai_agent/        the AI agent (see AI_AGENT.md)
@@ -80,7 +80,7 @@ capstone/
 │   ├── pages/               one folder per page (AgentConsole, Products, Orders, ...)
 │   ├── components/          layout/ (sidebar, tables) and ui/ (buttons, badges, ...)
 │   ├── routes/              AppRouter, paths, access.ts (who can open which page)
-│   ├── data/                dummy JSON still used by Dashboard, Settings and AI agents
+│   ├── data/                dummy JSON still used by Settings and AI agents
 │   └── context/ hooks/ types/ utils/ constants/
 ├── readme/                  all the documentation
 ├── docker-compose.yml       local Postgres 17
@@ -102,7 +102,7 @@ Checked in the code on 2026-12-25.
 - CI on every pull request, deploy on merge to `main` ([DEPLOYMENT.md](DEPLOYMENT.md)).
 
 **Not built, or still dummy data**
-- Dashboard and Settings pages (dummy JSON; Settings' Save does nothing), AI agents on the Agents page.
+- Settings page (dummy JSON; Save does nothing), AI agents on the Agents page.
 - AI drafts for human agents (the backend endpoint exists; the frontend doesn't call it).
 - The AI can't run on Render: Hermes isn't a project dependency.
 - Telegram (shown in the frontend, empty in the backend). Facebook and Instagram comments are coded but postponed.

@@ -41,6 +41,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/api/orders/{order_id}"): "viewOrders",
     ("POST", "/api/orders"): "manageOrders",
     ("PATCH", "/api/orders/{order_id}"): "manageOrders",
+    ("GET", "/api/dashboard"): "viewDashboard",
     ("GET", "/api/products"): "viewProducts",
     ("POST", "/api/products"): "manageProducts",
     ("PATCH", "/api/products/{product_id}"): "manageProducts",

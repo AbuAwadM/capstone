@@ -42,7 +42,7 @@ What was decided in planning, and the agreed specs for features not built yet. F
 
 ## 4. Frontend pages on dummy data
 
-- Dashboard: take the welcome name from the logged-in agent; show an empty state until a dashboard endpoint exists.
+- Dashboard (done): real figures from `GET /api/dashboard`. Sales are paid orders only; orders and messages from the Test Customer are never counted.
 - Settings: an empty or "not saved yet" state until `/api/settings` exists.
 - AI agents (Agents page): an empty state until they have a backend.
 - Delete the unused `dummyAiDrafts.json` and `dummyInsightsData.json`.
